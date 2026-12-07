@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { eventSchema, mediaReportSchema, profileSchema, pushSubscriptionSchema, reminderLeadSchema } from "@/lib/validation";
+
+const inOneHour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+const validEvent = () => ({
+  title: "Jogo dos Amigos",
+  rules: "21 pontos, ganha fica",
+  game_format: "3x3",
+  starts_at: inOneHour(),
+  duration_minutes: "120",
+  max_players: "",
+  state: "SP",
+  city: "São Paulo",
+  location_name: "Praça Roosevelt",
+  address: "Praça Roosevelt, Consolação",
+  latitude: "",
+  longitude: "",
+});
+
+describe("eventSchema", () => {
+  it("accepts a valid form payload and coerces numbers", () => {
+    const result = eventSchema.parse(validEvent());
+    expect(result.duration_minutes).toBe(120);
+    expect(result.max_players).toBeNull();
+    expect(result.latitude).toBeNull();
+  });
+
+  it("rejects games in the past", () => {
+    const result = eventSchema.safeParse({ ...validEvent(), starts_at: "2020-01-01T10:00:00.000Z" });
+    expect(result.success).toBe(false);
+  });
+
+  it("requires latitude and longitude together", () => {
+    const result = eventSchema.safeParse({ ...validEvent(), latitude: "-23.5" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects out-of-range coordinates and capacity", () => {
+    expect(eventSchema.safeParse({ ...validEvent(), latitude: "120", longitude: "0" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...validEvent(), max_players: "1" }).success).toBe(false);
+  });
+
+  it("treats an empty banner as no banner", () => {
+    const result = eventSchema.parse({ ...validEvent(), banner_url: "" });
+    expect(result.banner_url).toBeNull();
+  });
+
+  it("requires consent when a banner is attached", () => {
+    const banner = "https://abc.supabase.co/storage/v1/object/public/event-banners/u/1.webp";
+    const withoutConsent = eventSchema.safeParse({ ...validEvent(), banner_url: banner });
+    expect(withoutConsent.success).toBe(false);
+    expect(withoutConsent.error?.issues[0]?.path).toEqual(["banner_consent"]);
+    expect(eventSchema.safeParse({ ...validEvent(), banner_url: banner, banner_consent: "on" }).success).toBe(true);
+  });
+
+  it("rejects unknown states and formats", () => {
+    expect(eventSchema.safeParse({ ...validEvent(), state: "XX" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...validEvent(), game_format: "1x1" }).success).toBe(false);
+  });
+});
+
+describe("profileSchema", () => {
+  const valid = { username: "Mão de Seda", state: "RJ", city: "Niterói", position: "wing", skill_level: "casual" };
+
+  it("accepts accented nicknames", () => {
+    expect(profileSchema.parse(valid).username).toBe("Mão de Seda");
+  });
+
+  it("requires city and state", () => {
+    expect(profileSchema.safeParse({ ...valid, city: "" }).success).toBe(false);
+    expect(profileSchema.safeParse({ ...valid, state: "" }).success).toBe(false);
+  });
+
+  it("rejects unsafe characters in the nickname", () => {
+    expect(profileSchema.safeParse({ ...valid, username: "<script>" }).success).toBe(false);
+  });
+});
+
+describe("reminderLeadSchema", () => {
+  it("only allows the supported lead times", () => {
+    expect(reminderLeadSchema.safeParse(60).success).toBe(true);
+    expect(reminderLeadSchema.safeParse(45).success).toBe(false);
+  });
+});
+
+describe("pushSubscriptionSchema", () => {
+  it("requires an https endpoint and keys", () => {
+    const ok = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "BNcRdreALRFX", auth: "tBHItJI5svbpez" } };
+    expect(pushSubscriptionSchema.safeParse(ok).success).toBe(true);
+    expect(pushSubscriptionSchema.safeParse({ ...ok, endpoint: "http://evil.test" }).success).toBe(false);
+  });
+});
+
+describe("mediaReportSchema", () => {
+  const valid = {
+    target_type: "event_banner",
+    target_id: "11111111-1111-4111-8111-111111111111",
+    media_url: "https://abc.supabase.co/storage/v1/object/public/event-banners/u/1.webp",
+    reason: "offensive",
+  };
+
+  it("accepts a report and normalizes empty details", () => {
+    expect(mediaReportSchema.parse({ ...valid, details: "  " }).details).toBeNull();
+  });
+
+  it("rejects unknown targets and reasons", () => {
+    expect(mediaReportSchema.safeParse({ ...valid, target_type: "event" }).success).toBe(false);
+    expect(mediaReportSchema.safeParse({ ...valid, reason: "spam" }).success).toBe(false);
+  });
+});

@@ -1,0 +1,112 @@
+@import "tailwindcss";
+
+/* Dark is the default theme; [data-theme="light"] mirrors the reference mockup. */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+:root {
+  --bg: #0b1120;
+  --surface: #131c2e;
+  --surface-2: #1e293b;
+  --surface-3: #273449;
+  --border: rgb(255 255 255 / 0.07);
+  --fg: #f8fafc;
+  --muted: #94a3b8;
+  --brand: #f97316;
+  --brand-strong: #ea580c;
+  --brand-soft: rgb(249 115 22 / 0.14);
+  --brand-fg: #ffffff;
+  --shadow-card: 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --nav: rgb(19 28 46 / 0.86);
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --surface-3: #e5e7eb;
+  --border: rgb(15 23 42 / 0.07);
+  --fg: #0f172a;
+  --muted: #6b7280;
+  --brand-soft: rgb(249 115 22 / 0.1);
+  --shadow-card: 0 12px 30px -16px rgb(15 23 42 / 0.25);
+  --nav: rgb(255 255 255 / 0.9);
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-fg: var(--brand-fg);
+  --color-nav: var(--nav);
+  --shadow-card: var(--shadow-card);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --radius-4xl: 2rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-bg text-fg font-sans antialiased;
+    min-height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+  button,
+  [role="button"] {
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  /* Avoid iOS zoom on focus: inputs must be >= 16px. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+}
+
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@media (hover: hover) {
+  .hover-lift:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

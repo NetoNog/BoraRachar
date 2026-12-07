@@ -1,0 +1,58 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { profileSchema } from "@/lib/validation";
+import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result";
+import { getCurrentProfile, requireUserId } from "@/services/auth.service";
+import { markTourCompleted, saveProfile } from "@/services/profile.service";
+import { publicEnv } from "@/lib/env";
+import { AVATAR_BUCKET, isOwnStorageUrl } from "@/lib/storage";
+
+function isOwnAvatarUrl(url: string, userId: string): boolean {
+  return isOwnStorageUrl(url, AVATAR_BUCKET, userId, publicEnv.supabaseUrl());
+}
+
+export async function saveProfileAction(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
+  const avatar = formData.get("avatar_url");
+  const parsed = profileSchema.safeParse({
+    username: formData.get("username"),
+    state: formData.get("state"),
+    city: formData.get("city"),
+    position: formData.get("position"),
+    skill_level: formData.get("skill_level"),
+    avatar_url: typeof avatar === "string" && avatar ? avatar : undefined,
+  });
+  if (!parsed.success) return fromZodError(parsed.error);
+
+  let isFirstSetup = false;
+  try {
+    const userId = await requireUserId();
+    const current = await getCurrentProfile();
+    isFirstSetup = !current?.onboarding_completed;
+
+    // Accept only avatars uploaded to the user's own folder (or the existing one, e.g. Google).
+    const avatarUrl = parsed.data.avatar_url;
+    if (avatarUrl && avatarUrl !== current?.avatar_url && !isOwnAvatarUrl(avatarUrl, userId)) {
+      return { ok: false, error: "Foto de perfil inválida." };
+    }
+    await saveProfile(userId, parsed.data);
+  } catch (error) {
+    return fromUnknownError(error);
+  }
+
+  revalidatePath("/", "layout");
+  redirect(isFirstSetup ? "/?tour=1" : "/profile");
+}
+
+export async function completeTourAction(): Promise<ActionResult> {
+  try {
+    await markTourCompleted(await requireUserId());
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return fromUnknownError(error);
+  }
+}

@@ -1,0 +1,226 @@
+// Mirrors supabase/migrations. Regenerate with:
+//   npx supabase gen types typescript --project-id <id> > src/lib/database.types.ts
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type PlayerPosition = "point_guard" | "wing" | "center" | "any";
+export type SkillLevel = "casual" | "intermediate" | "competitive";
+export type GameFormat = "3x3" | "4x4" | "5x5" | "21" | "other";
+export type CheckinStatus = "going" | "arrived";
+export type MediaTarget = "event_banner" | "avatar";
+export type ReportReason = "offensive" | "nudity" | "violence" | "hate" | "other";
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: {
+        Row: {
+          id: string;
+          username: string | null;
+          avatar_url: string | null;
+          city: string | null;
+          state: string | null;
+          position: PlayerPosition;
+          skill_level: SkillLevel;
+          onboarding_completed: boolean;
+          tour_completed: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          username?: string | null;
+          avatar_url?: string | null;
+          city?: string | null;
+          state?: string | null;
+          position?: PlayerPosition;
+          skill_level?: SkillLevel;
+          onboarding_completed?: boolean;
+          tour_completed?: boolean;
+        };
+        Update: {
+          username?: string | null;
+          avatar_url?: string | null;
+          city?: string | null;
+          state?: string | null;
+          position?: PlayerPosition;
+          skill_level?: SkillLevel;
+          onboarding_completed?: boolean;
+          tour_completed?: boolean;
+        };
+        Relationships: [];
+      };
+      events: {
+        Row: {
+          id: string;
+          creator_id: string;
+          title: string;
+          rules: string | null;
+          game_format: GameFormat;
+          city: string;
+          state: string;
+          location_name: string;
+          address: string;
+          latitude: number | null;
+          longitude: number | null;
+          starts_at: string;
+          duration_minutes: number;
+          ends_at: string;
+          max_players: number | null;
+          banner_url: string | null;
+          hype_count: number;
+          checkin_count: number;
+          created_at: string;
+        };
+        Insert: {
+          creator_id: string;
+          title: string;
+          rules?: string | null;
+          game_format?: GameFormat;
+          city: string;
+          state: string;
+          location_name: string;
+          address: string;
+          latitude?: number | null;
+          longitude?: number | null;
+          starts_at: string;
+          duration_minutes?: number;
+          max_players?: number | null;
+          banner_url?: string | null;
+        };
+        Update: {
+          title?: string;
+          rules?: string | null;
+          game_format?: GameFormat;
+          location_name?: string;
+          address?: string;
+          latitude?: number | null;
+          longitude?: number | null;
+          starts_at?: string;
+          duration_minutes?: number;
+          max_players?: number | null;
+          banner_url?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "events_creator_id_fkey";
+            columns: ["creator_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_hypes: {
+        Row: { event_id: string; user_id: string; created_at: string };
+        Insert: { event_id: string; user_id: string };
+        Update: { [_ in never]: never };
+        Relationships: [
+          {
+            foreignKeyName: "event_hypes_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_hypes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      event_checkins: {
+        Row: { event_id: string; user_id: string; status: CheckinStatus; created_at: string };
+        Insert: { event_id: string; user_id: string; status?: CheckinStatus };
+        Update: { status?: CheckinStatus };
+        Relationships: [
+          {
+            foreignKeyName: "event_checkins_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_checkins_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      push_subscriptions: {
+        Row: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; created_at: string };
+        Insert: { user_id: string; endpoint: string; p256dh: string; auth: string };
+        Update: { p256dh?: string; auth?: string; user_id?: string };
+        Relationships: [];
+      };
+      media_reports: {
+        Row: {
+          id: string;
+          reporter_id: string;
+          target_type: MediaTarget;
+          target_id: string;
+          media_url: string;
+          reason: ReportReason;
+          details: string | null;
+          created_at: string;
+        };
+        Insert: {
+          reporter_id: string;
+          target_type: MediaTarget;
+          target_id: string;
+          media_url: string;
+          reason: ReportReason;
+          details?: string | null;
+        };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      event_reminders: {
+        Row: {
+          event_id: string;
+          user_id: string;
+          lead_minutes: number;
+          remind_at: string;
+          sent_at: string | null;
+          created_at: string;
+        };
+        Insert: { event_id: string; user_id: string; lead_minutes?: number };
+        Update: { lead_minutes?: number; sent_at?: string | null };
+        Relationships: [
+          {
+            foreignKeyName: "event_reminders_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+    };
+    Views: { [_ in never]: never };
+    Functions: {
+      claim_push_subscription: {
+        Args: { p_endpoint: string; p_p256dh: string; p_auth: string };
+        Returns: undefined;
+      };
+    };
+    Enums: {
+      player_position: PlayerPosition;
+      skill_level: SkillLevel;
+      game_format: GameFormat;
+      checkin_status: CheckinStatus;
+      media_target: MediaTarget;
+      report_reason: ReportReason;
+    };
+    CompositeTypes: { [_ in never]: never };
+  };
+};
+
+export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type EventRow = Database["public"]["Tables"]["events"]["Row"];
