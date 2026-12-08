@@ -17,7 +17,7 @@ PWA mobile-first para organizar, divulgar e reunir jogadores para **rachas de ba
 - Link público `/r/:id` com prévia (Open Graph) para WhatsApp, sem precisar de login
 - Banner do racha + moderação por denúncia, com limites anti-abuso e painel `/admin/reports`
 - Posição e nível de cada confirmado (com resumo "2 armadores · 3 alas") e nível recomendado do racha
-- Selos no perfil (Estreante, Rato de quadra, Sempre presente, Organizador, Rei do Hype) com progresso
+- XP, níveis com títulos, conquistas bronze/prata/ouro, sequência semanal e ranking da cidade
 - Quadras favoritas: push quando marcarem racha nelas
 - Previsão do tempo no horário do jogo (Open-Meteo) e aviso de chuva no lembrete
 - Mural do racha em tempo real, com denúncia e moderação pelo organizador
@@ -125,7 +125,6 @@ O campo "Quadra / praça" sugere locais do **OpenStreetMap** via [Photon](https:
 - **Favoritar quadra** fica no endereço do racha; os dados da quadra vêm do próprio racha (nunca do cliente). Máximo de 20 por jogador, listadas e removíveis no Perfil.
 - Um racha novo é da mesma quadra quando fica a até **150 m** dela (ou tem o mesmo nome, se faltar coordenada). A regra está em `public.court_matches` e espelhada em `src/lib/courts.ts`.
 - Quem tem a quadra favorita recebe "⭐ Racha novo na sua quadra"; se também ativou o alerta da cidade, recebe só esse push.
-- **Selos** são calculados do histórico (`src/lib/badges.ts`): rachas jogados, taxa de "Cheguei!", rachas organizados e hype recebido. Nada é gravado no banco.
 
 ## Mural, seguidores, mapa, tempo e agenda
 
@@ -135,13 +134,32 @@ O campo "Quadra / praça" sugere locais do **OpenStreetMap** via [Photon](https:
 - **Tempo**: Open-Meteo (grátis, sem chave), até 15 dias antes do jogo. Sem coordenadas, usa o centro da cidade. Se o serviço falhar, o bloco simplesmente não aparece.
 - **Agenda**: link do Google Agenda e `/api/events/:id/calendar` (`.ics`, exige login).
 
+## XP, níveis e conquistas
+
+O XP premia o que acontece na quadra. É dado **só por triggers do banco** e registrado em `xp_events` com chave única por ação: não dá para ganhar duas vezes nem forjar pelo cliente (`profiles.xp` não tem permissão de escrita para jogadores).
+
+| Ação | XP |
+| --- | --- |
+| "Cheguei!" na quadra | +50 |
+| Jogar em semanas seguidas (bônus por semana) | +25 |
+| Organizador, por jogador que chega | +15 |
+| Confirmar presença (sai se você desistir) | +10 |
+| Hype recebido no seu racha | +2 |
+| Recado no mural (até 5 por dia; sai se apagar) | +2 |
+
+- **Níveis**: o nível *n* começa em 50·n·(n−1) XP (nível 2 = 100, 5 = 1.000, 10 = 4.500), com títulos de "Calouro" a "Lenda da quadra". Fórmula em `public.xp_level` e `src/lib/levels.ts`. Subir de nível manda push.
+- **Conquistas** (`src/lib/achievements.ts`): bronze, prata e ouro para rachas jogados, presença, sequência semanal, quadras diferentes, rachas organizados, hype, seguidores e recados. São calculadas do histórico.
+- **Comemoração**: ao subir de nível ou desbloquear conquista, o app mostra uma tela de comemoração uma vez por aparelho.
+- **Ranking** em `/ranking`: XP ganho na semana, no mês ou no total, por cidade (`public.city_leaderboard`).
+- A migration credita retroativamente o que os jogadores já fizeram.
+
 ## Notificações
 
 O mesmo cron (`/api/cron/reminders`) envia os lembretes e esvazia a `notification_outbox`, que os triggers do banco preenchem quando: um racha é cancelado ou muda de horário, alguém sai da lista de espera, surge racha novo na cidade (para quem ativou) ou uma foto é removida. Mensagens com mais de 6 h são descartadas.
 
 ## Testes do banco
 
-`supabase/tests/database/*.test.sql` (pgTAP, 70 testes) cobre hype único, contadores protegidos, lista de espera e promoção, janela do "Cheguei", cancelamento, denúncias, bloqueio de `is_admin` e as RPCs públicas/admin. Com o Docker Desktop aberto:
+`supabase/tests/database/*.test.sql` (pgTAP, 88 testes) cobre hype único, contadores protegidos, lista de espera e promoção, janela do "Cheguei", cancelamento, denúncias, bloqueio de `is_admin` e as RPCs públicas/admin. Com o Docker Desktop aberto:
 
 ```bash
 npx supabase start

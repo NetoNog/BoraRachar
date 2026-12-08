@@ -26,6 +26,7 @@ export type Database = {
           tour_completed: boolean;
           notify_new_events: boolean;
           is_admin: boolean;
+          xp: number;
           created_at: string;
           updated_at: string;
         };
@@ -219,6 +220,12 @@ export type Database = {
         Update: { [_ in never]: never };
         Relationships: [];
       };
+      xp_events: {
+        Row: { id: number; user_id: string; kind: string; ref: string; points: number; created_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       event_comments: {
         Row: {
           id: string;
@@ -294,6 +301,17 @@ export type Database = {
       admin_list_reported_media: {
         Args: Record<string, never>;
         Returns: ReportedMedia[];
+      };
+      city_leaderboard: {
+        Args: { p_city: string; p_state: string; p_since: string; p_limit?: number };
+        Returns: {
+          user_id: string;
+          username: string | null;
+          avatar_url: string | null;
+          total_xp: number;
+          level: number;
+          rank: number;
+        }[];
       };
       admin_resolve_media: {
         Args: { p_url: string; p_action: "remove" | "restore" };

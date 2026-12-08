@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { requireUserId } from "@/services/auth.service";
-import { getPlayerStats } from "@/services/events.service";
+import { getPlayerProgress } from "@/services/progress.service";
 import { getFollowCounts, getPlayer, isFollowing } from "@/services/follows.service";
 import { uuidSchema } from "@/lib/validation";
 import { POSITION_LABELS, SKILL_LABELS } from "@/lib/domain";
-import { computeBadges } from "@/lib/badges";
+import { computeAchievements } from "@/lib/achievements";
+import { levelProgress } from "@/lib/levels";
 import { Avatar } from "@/components/ui/avatar";
-import { BadgeGrid } from "@/components/profile/badge-grid";
+import { AchievementGrid } from "@/components/profile/achievement-grid";
+import { LevelCard } from "@/components/profile/level-card";
 import { FollowButton } from "@/components/players/follow-button";
 import { ReportMediaButton } from "@/components/moderation/report-media-button";
 
@@ -32,7 +34,7 @@ export default async function PlayerPage({ params }: Props) {
   if (!player) notFound();
 
   const [stats, counts, following] = await Promise.all([
-    getPlayerStats(player.id),
+    getPlayerProgress(player.id),
     getFollowCounts(player.id),
     isFollowing(viewerId, player.id),
   ]);
@@ -59,6 +61,9 @@ export default async function PlayerPage({ params }: Props) {
           ) : null}
         </div>
         <h1 className="mt-3 text-xl font-extrabold">{name}</h1>
+        <p className="text-xs font-bold text-brand">
+          Nível {levelProgress(player.xp).level} · {levelProgress(player.xp).title}
+        </p>
         {player.city ? (
           <p className="mt-1 flex items-center gap-1 text-sm text-muted">
             <MapPin className="size-4 text-brand" /> {player.city}, {player.state}
@@ -90,7 +95,10 @@ export default async function PlayerPage({ params }: Props) {
       </section>
 
       <div className="mt-4">
-        <BadgeGrid badges={computeBadges(stats)} />
+        <LevelCard xp={player.xp} currentStreak={stats.currentStreak} />
+      </div>
+      <div className="mt-4">
+        <AchievementGrid achievements={computeAchievements(stats)} />
       </div>
     </main>
   );

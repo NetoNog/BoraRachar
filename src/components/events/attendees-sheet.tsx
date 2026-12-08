@@ -9,6 +9,7 @@ import { useEventLive } from "@/components/events/event-live-provider";
 import { ReportMediaButton } from "@/components/moderation/report-media-button";
 import { POSITION_LABELS, SKILL_LABELS } from "@/lib/domain";
 import { summarizePositions } from "@/lib/lineup";
+import { levelFromXp } from "@/lib/levels";
 
 export function Attendees({
   players,
@@ -52,7 +53,12 @@ export function Attendees({
               >
                 <Avatar src={p.avatar_url} name={p.username} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{p.username ?? "Jogador"}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-semibold">{p.username ?? "Jogador"}</span>
+                    <span className="shrink-0 rounded-full bg-brand px-1.5 text-[10px] font-extrabold text-white">
+                      Nv {levelFromXp(p.xp)}
+                    </span>
+                  </span>
                   {p.position || p.skill_level ? (
                     <span className="block truncate text-xs text-muted">
                       {[p.position ? POSITION_LABELS[p.position] : null, p.skill_level ? SKILL_LABELS[p.skill_level] : null]

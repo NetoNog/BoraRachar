@@ -113,8 +113,8 @@ export async function markArrivedAction(eventId: string): Promise<ActionResult<C
   if (!id.success) return fromZodError(id.error);
   try {
     const result = await markArrived(await requireUserId(), id.data);
-    revalidatePath(`/events/${id.data}`);
-    revalidatePath("/profile");
+    // Layout too: the level-up celebration lives in the app shell.
+    revalidatePath("/", "layout");
     return { ok: true, data: result };
   } catch (error) {
     return fromUnknownError(error);

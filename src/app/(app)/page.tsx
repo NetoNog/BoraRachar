@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Bell, Flame, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { Bell, Flame, Plus, Search, SlidersHorizontal, Trophy } from "lucide-react";
 import { getCurrentProfile } from "@/services/auth.service";
 import { listCityFeed } from "@/services/events.service";
 import type { GameFormat } from "@/lib/database.types";
@@ -57,6 +57,14 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
     <main className="pt-[calc(env(safe-area-inset-top)+16px)] pb-28">
       <header className="flex items-center justify-between px-5">
         <CityFilter city={city} state={state} homeCity={profile.city} homeState={profile.state} />
+        <div className="flex gap-2">
+        <Link
+          href="/ranking"
+          aria-label="Ranking da cidade"
+          className="grid size-11 place-items-center rounded-full border border-line bg-surface shadow-card"
+        >
+          <Trophy className="size-5 text-yellow-500" />
+        </Link>
         <Link
           href="/my-games"
           aria-label="Meus rachas e lembretes"
@@ -65,6 +73,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
           <Bell className="size-5" />
           <span className="absolute top-2.5 right-3 size-2 rounded-full bg-brand ring-2 ring-surface" />
         </Link>
+        </div>
       </header>
 
       <form action="/" className="mt-5 flex gap-3 px-5" role="search">

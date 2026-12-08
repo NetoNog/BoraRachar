@@ -6,14 +6,14 @@ import { DomainError, toDomainError } from "@/services/errors";
 
 export type PublicPlayer = Pick<
   Profile,
-  "id" | "username" | "avatar_url" | "city" | "state" | "position" | "skill_level" | "created_at"
+  "id" | "username" | "avatar_url" | "city" | "state" | "position" | "skill_level" | "xp" | "created_at"
 >;
 
 export const getPlayer = cache(async (playerId: string): Promise<PublicPlayer | null> => {
   const supabase = await getSupabaseServerClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, username, avatar_url, city, state, position, skill_level, created_at")
+    .select("id, username, avatar_url, city, state, position, skill_level, xp, created_at")
     .eq("id", playerId)
     .eq("onboarding_completed", true)
     .maybeSingle();

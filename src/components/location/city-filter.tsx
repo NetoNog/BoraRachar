@@ -20,7 +20,7 @@ export function CityFilter({
   homeCity: string;
   homeState: string;
   /** Page that receives the ?city=&state= filter (feed or map). */
-  basePath?: "/" | "/map";
+  basePath?: "/" | "/map" | "/ranking";
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);

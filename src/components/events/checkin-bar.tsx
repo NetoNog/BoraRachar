@@ -76,7 +76,7 @@ export function CheckinBar({
       toast.success(
         result.data.status === "waitlisted"
           ? `Racha lotado: você é o ${result.data.waitlistPosition}º da lista de espera. Avisamos se abrir vaga!`
-          : "Presença confirmada! Bora jogar 🏀",
+          : "Presença confirmada! +10 XP 🏀",
       );
     });
   }
@@ -106,7 +106,7 @@ export function CheckinBar({
       if (!result.ok) return void toast.error(result.error);
       apply(result.data);
       navigator.vibrate?.([20, 40, 20]);
-      toast.success("Check-in feito! Sua presença conta no seu perfil 💪");
+      toast.success("Check-in feito! +50 XP 💪");
     });
   }
 

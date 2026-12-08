@@ -5,7 +5,6 @@ import type { CheckinStatus, EventRow, GameFormat, PlayerPosition, SkillLevel } 
 import { FEED_WINDOW_DAYS } from "@/lib/domain";
 import { distanceKm, rankByHotness, type LatLng } from "@/lib/ranking";
 import type { EventInput, EventUpdateInput } from "@/lib/validation";
-import type { BadgeStats } from "@/lib/badges";
 import { DomainError, toDomainError } from "@/services/errors";
 
 export type PlayerPreview = {
@@ -14,6 +13,7 @@ export type PlayerPreview = {
   avatar_url: string | null;
   position: PlayerPosition | null;
   skill_level: SkillLevel | null;
+  xp: number;
   status: CheckinStatus;
 };
 
@@ -37,7 +37,7 @@ export type EventDetail = FeedEvent & {
 const FEED_SELECT = `
   *,
   creator:profiles!events_creator_id_fkey(username, avatar_url),
-  event_checkins(user_id, status, created_at, profiles(username, avatar_url, position, skill_level))
+  event_checkins(user_id, status, created_at, profiles(username, avatar_url, position, skill_level, xp))
 ` as const;
 
 type RawEvent = EventRow & {
@@ -51,6 +51,7 @@ type RawEvent = EventRow & {
       avatar_url: string | null;
       position: PlayerPosition;
       skill_level: SkillLevel;
+      xp: number;
     } | null;
   }[];
 };
@@ -64,6 +65,7 @@ function toPreviews(raw: RawEvent["event_checkins"]): PlayerPreview[] {
       avatar_url: c.profiles?.avatar_url ?? null,
       position: c.profiles?.position ?? null,
       skill_level: c.profiles?.skill_level ?? null,
+      xp: c.profiles?.xp ?? 0,
       status: c.status,
     }));
 }
@@ -381,42 +383,4 @@ export async function markArrived(userId: string, eventId: string): Promise<Chec
   if (error) throw toDomainError(error, "markArrived");
   if (data.length === 0) throw new DomainError("invalid_input", "Confirme presença no racha antes de fazer o check-in.");
   return readCheckinState(userId, eventId);
-}
-
-export type PlayerStats = BadgeStats;
-
-/**
- * History for attendance and badges: finished games the player joined vs.
- * checked in at the court, plus finished games they organized and the hype those got.
- */
-export async function getPlayerStats(userId: string): Promise<PlayerStats> {
-  const supabase = await getSupabaseServerClient();
-  const now = new Date().toISOString();
-  const [checkinsResult, organizedResult] = await Promise.all([
-    supabase
-      .from("event_checkins")
-      .select("status, events!inner(ends_at, cancelled_at, creator_id)")
-      .eq("user_id", userId)
-      .neq("status", "waitlisted")
-      .lt("events.ends_at", now)
-      .is("events.cancelled_at", null)
-      .overrideTypes<{ status: CheckinStatus; events: { creator_id: string } }[], { merge: false }>(),
-    supabase
-      .from("events")
-      .select("hype_count")
-      .eq("creator_id", userId)
-      .lt("ends_at", now)
-      .is("cancelled_at", null),
-  ]);
-  if (checkinsResult.error) throw toDomainError(checkinsResult.error, "getPlayerStats");
-  if (organizedResult.error) throw toDomainError(organizedResult.error, "getPlayerStats.organized");
-
-  // Organizers are auto-listed in their own games; count only games they joined as players.
-  const played = checkinsResult.data.filter((c) => c.events.creator_id !== userId);
-  return {
-    finished: played.length,
-    arrived: played.filter((c) => c.status === "arrived").length,
-    organized: organizedResult.data.length,
-    hypeReceived: organizedResult.data.reduce((sum, e) => sum + e.hype_count, 0),
-  };
 }
