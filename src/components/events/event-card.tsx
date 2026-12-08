@@ -3,11 +3,13 @@ import { CalendarDays, Flame, MapPin } from "lucide-react";
 import type { FeedEvent } from "@/services/events.service";
 import { FORMAT_LABELS } from "@/lib/domain";
 import { compactNumber, formatEventDate, isLive } from "@/lib/format";
+import { formatDistance } from "@/lib/ranking";
 import { AvatarStack } from "@/components/ui/avatar";
 import { EventCover } from "@/components/events/event-cover";
 import { cn } from "@/lib/cn";
 
 function spotsLabel(event: FeedEvent): string {
+  if (event.cancelled_at) return "Cancelado";
   if (event.max_players === null) return `${event.checkin_count} confirmados`;
   const left = Math.max(event.max_players - event.checkin_count, 0);
   return left === 0 ? "Lotado" : `${left} vagas`;
@@ -29,6 +31,11 @@ export function EventCard({ event, className }: { event: FeedEvent; className?: 
         <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-orange-600">
           {FORMAT_LABELS[event.game_format]}
         </span>
+        {event.distanceKm !== null ? (
+          <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">
+            {formatDistance(event.distanceKm)}
+          </span>
+        ) : null}
         {live ? (
           <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-red-500 px-2.5 py-1 text-[11px] font-bold text-white">
             <span className="size-1.5 animate-pulse rounded-full bg-white" /> AO VIVO
@@ -88,7 +95,14 @@ export function EventRankRow({ event, rank }: { event: FeedEvent; rank: number }
           <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">
             {FORMAT_LABELS[event.game_format]}
           </span>
-          {live ? <span className="text-[10px] font-bold text-red-500">● AO VIVO</span> : null}
+          {event.cancelled_at ? (
+            <span className="text-[10px] font-bold text-red-500">CANCELADO</span>
+          ) : live ? (
+            <span className="text-[10px] font-bold text-red-500">● AO VIVO</span>
+          ) : null}
+          {event.distanceKm !== null ? (
+            <span className="text-[10px] font-semibold text-muted">{formatDistance(event.distanceKm)}</span>
+          ) : null}
         </div>
         <h3 className="mt-1 truncate text-[15px] font-bold">{event.title}</h3>
         <p className="mt-0.5 truncate text-xs text-muted">

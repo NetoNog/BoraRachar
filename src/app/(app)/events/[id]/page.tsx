@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarDays, Clock, MapPin, ScrollText, Users } from "lucide-react";
+import { ArrowLeft, Ban, CalendarDays, Clock, MapPin, Repeat, ScrollText, Users } from "lucide-react";
 import { requireUserId } from "@/services/auth.service";
 import { getEventDetail } from "@/services/events.service";
 import { uuidSchema } from "@/lib/validation";
@@ -17,6 +17,7 @@ import { CheckinBar } from "@/components/events/checkin-bar";
 import { DirectionsButton } from "@/components/events/directions-sheet";
 import { ReminderToggle } from "@/components/events/reminder-toggle";
 import { ShareButton } from "@/components/events/share-button";
+import { OrganizerActions } from "@/components/events/organizer-actions";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -38,7 +39,9 @@ export default async function EventPage({ params }: Props) {
   const event = await getEventDetail(userId, valid.data);
   if (!event) notFound();
 
-  const closed = hasEnded(event.ends_at);
+  const cancelled = event.cancelled_at !== null;
+  const ended = hasEnded(event.ends_at);
+  const closed = cancelled || ended;
   const live = isLive(event.starts_at, event.ends_at);
   const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
   const isCreator = event.creator_id === userId;
@@ -56,10 +59,14 @@ export default async function EventPage({ params }: Props) {
               {event.banner_url && !isCreator ? (
                 <ReportMediaButton targetType="event_banner" targetId={event.id} mediaUrl={event.banner_url} variant="overlay" />
               ) : null}
-              <ShareButton title={event.title} />
+              <ShareButton title={event.title} eventId={event.id} />
             </div>
           </div>
-          {live ? (
+          {cancelled ? (
+            <span className="absolute bottom-12 left-5 inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3 py-1 text-xs font-bold text-white">
+              <Ban className="size-3.5" /> CANCELADO
+            </span>
+          ) : live ? (
             <span className="absolute bottom-12 left-5 inline-flex items-center gap-1.5 rounded-full bg-red-500 px-3 py-1 text-xs font-bold text-white">
               <span className="size-1.5 animate-pulse rounded-full bg-white" /> AO VIVO AGORA
             </span>
@@ -73,7 +80,9 @@ export default async function EventPage({ params }: Props) {
             <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
               {FORMAT_LABELS[event.game_format]}
             </span>
-            <h1 className="mt-3 text-2xl leading-tight font-extrabold">{event.title}</h1>
+            <h1 className={`mt-3 text-2xl leading-tight font-extrabold ${cancelled ? "text-muted line-through" : ""}`}>
+              {event.title}
+            </h1>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted">
               <span className="flex items-center gap-1.5">
                 <MapPin className="size-4 text-brand" /> {event.city}, {event.state}
@@ -84,14 +93,33 @@ export default async function EventPage({ params }: Props) {
               <span className="flex items-center gap-1.5">
                 <Clock className="size-4 text-brand" /> {formatDuration(event.duration_minutes)}
               </span>
+              {event.series_id ? (
+                <span className="flex items-center gap-1.5">
+                  <Repeat className="size-4 text-brand" /> Toda semana
+                </span>
+              ) : null}
             </div>
           </header>
+
+          {cancelled ? (
+            <p role="status" className="rounded-3xl bg-red-500/10 p-4 text-sm font-medium text-red-500">
+              Esse racha foi cancelado pelo organizador.
+            </p>
+          ) : null}
+
+          {isCreator && !closed ? <OrganizerActions eventId={event.id} inSeries={event.series_id !== null} /> : null}
 
           <Attendees players={event.attendees} maxPlayers={event.max_players} creatorId={event.creator_id} viewerId={userId} />
 
           <HypeButton eventId={event.id} initialHyped={event.viewerHyped} closed={closed} />
 
-          {event.viewerCheckedIn && !closed ? (
+          {event.waitlist.length > 0 && !closed ? (
+            <p className="-mt-3 text-xs text-muted">
+              ⏳ {event.waitlist.length} na lista de espera — entram automaticamente se abrir vaga.
+            </p>
+          ) : null}
+
+          {(event.viewerStatus === "going" || event.viewerStatus === "arrived") && !closed ? (
             <ReminderToggle eventId={event.id} initialLead={event.viewerReminderLead} />
           ) : null}
 
@@ -141,10 +169,14 @@ export default async function EventPage({ params }: Props) {
 
         <CheckinBar
           eventId={event.id}
-          initialCheckedIn={event.viewerCheckedIn}
+          initialStatus={event.viewerStatus}
+          initialWaitlistPosition={event.viewerWaitlistPosition}
           maxPlayers={event.max_players}
           isCreator={isCreator}
-          closed={closed}
+          closedLabel={cancelled ? "Racha cancelado" : ended ? "Racha encerrado" : null}
+          startsAt={event.starts_at}
+          endsAt={event.ends_at}
+          court={event.latitude !== null && event.longitude !== null ? { latitude: event.latitude, longitude: event.longitude } : null}
         />
       </main>
     </EventLiveProvider>

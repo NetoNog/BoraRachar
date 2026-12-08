@@ -1,9 +1,11 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Crosshair, Link2, MapPinned } from "lucide-react";
+import { Crosshair, Link2, MapPinned, Repeat } from "lucide-react";
 import { toast } from "sonner";
-import { createEventAction } from "@/app/actions/events";
+import { createEventAction, updateEventAction } from "@/app/actions/events";
+import type { EventRow } from "@/lib/database.types";
+import { MAX_REPEAT_WEEKS } from "@/lib/validation";
 import { FORMAT_LABELS, FORMATS } from "@/lib/domain";
 import { parseCoordinates, type Coordinates } from "@/lib/maps";
 import { formatDuration } from "@/lib/format";
@@ -22,29 +24,49 @@ function todayLocal(): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Splits an ISO timestamp into the device's local "YYYY-MM-DD" and "HH:MM". */
+function toLocalParts(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  const local = d.toISOString();
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
 function toIso(date: string, time: string): string {
   if (!date || !time) return "";
   const parsed = new Date(`${date}T${time}`);
   return Number.isNaN(parsed.getTime()) ? "" : parsed.toISOString();
 }
 
+/** Create a racha, or edit one when `initial` is given (city/state stay fixed). */
 export function EventForm({
   userId,
   defaultCity,
   defaultState,
+  initial,
 }: {
   userId: string;
   defaultCity: string | null;
   defaultState: string | null;
+  initial?: EventRow;
 }) {
-  const [state, action, pending] = useActionState(createEventAction, null);
+  const editing = initial !== undefined;
+  const [state, action, pending] = useActionState(
+    editing ? updateEventAction.bind(null, initial.id) : createEventAction,
+    null,
+  );
   const errors = state && !state.ok ? state.fieldErrors : undefined;
 
-  const [date, setDate] = useState(todayLocal);
-  const [time, setTime] = useState("19:00");
-  const [rules, setRules] = useState("");
+  const initialParts = initial ? toLocalParts(initial.starts_at) : null;
+  const [date, setDate] = useState(() => initialParts?.date ?? todayLocal());
+  const [time, setTime] = useState(initialParts?.time ?? "19:00");
+  const [rules, setRules] = useState(initial?.rules ?? "");
   const [mapsLink, setMapsLink] = useState("");
-  const [coords, setCoords] = useState<Coordinates | null>(null);
+  const [coords, setCoords] = useState<Coordinates | null>(
+    initial?.latitude != null && initial.longitude != null
+      ? { latitude: initial.latitude, longitude: initial.longitude }
+      : null,
+  );
   const [locating, setLocating] = useState(false);
 
   function addRule(rule: string) {
@@ -81,17 +103,18 @@ export function EventForm({
 
   return (
     <form action={action} className="space-y-6" noValidate>
-      <BannerUpload userId={userId} consentError={errors?.banner_consent} />
+      <BannerUpload userId={userId} initialUrl={initial?.banner_url ?? null} consentError={errors?.banner_consent} />
+      {editing ? <input type="hidden" name="current_banner_url" value={initial.banner_url ?? ""} /> : null}
 
       <Field label="Nome do racha" htmlFor="title" error={errors?.title}>
-        <Input id="title" name="title" placeholder="Ex: Jogo dos Amigos" maxLength={60} aria-invalid={Boolean(errors?.title)} required />
+        <Input id="title" name="title" defaultValue={initial?.title} placeholder="Ex: Jogo dos Amigos" maxLength={60} aria-invalid={Boolean(errors?.title)} required />
       </Field>
 
       <ChoiceGroup
         name="game_format"
         label="Formato"
         columns={5}
-        defaultValue="5x5"
+        defaultValue={initial?.game_format ?? "5x5"}
         options={FORMATS.map((f) => ({ value: f, label: FORMAT_LABELS[f] }))}
       />
 
@@ -107,8 +130,8 @@ export function EventForm({
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Duração" htmlFor="duration_minutes" error={errors?.duration_minutes}>
-          <Select id="duration_minutes" name="duration_minutes" defaultValue="120">
-            {DURATIONS.map((m) => (
+          <Select id="duration_minutes" name="duration_minutes" defaultValue={String(initial?.duration_minutes ?? 120)}>
+            {[...new Set([...DURATIONS, initial?.duration_minutes ?? 120])].sort((a, b) => a - b).map((m) => (
               <option key={m} value={m}>
                 {formatDuration(m)}
               </option>
@@ -116,9 +139,39 @@ export function EventForm({
           </Select>
         </Field>
         <Field label="Limite de vagas" htmlFor="max_players" error={errors?.max_players} hint="Opcional">
-          <Input id="max_players" name="max_players" type="number" inputMode="numeric" min={2} max={100} placeholder="Sem limite" />
+          <Input
+            id="max_players"
+            name="max_players"
+            type="number"
+            inputMode="numeric"
+            min={2}
+            max={100}
+            defaultValue={initial?.max_players ?? undefined}
+            placeholder="Sem limite"
+          />
         </Field>
       </div>
+
+      {!editing ? (
+        <Field
+          label="Repetir"
+          htmlFor="repeat_weeks"
+          error={errors?.repeat_weeks}
+          hint="Racha fixo? Criamos um jogo por semana, no mesmo dia e horário."
+        >
+          <div className="relative">
+            <Repeat className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-brand" />
+            <Select id="repeat_weeks" name="repeat_weeks" defaultValue="1" className="pl-10">
+              <option value="1">Só esse jogo</option>
+              {Array.from({ length: MAX_REPEAT_WEEKS - 1 }, (_, i) => i + 2).map((weeks) => (
+                <option key={weeks} value={weeks}>
+                  Toda semana, por {weeks} semanas
+                </option>
+              ))}
+            </Select>
+          </div>
+        </Field>
+      ) : null}
 
       <Field label="Regras do jogo" htmlFor="rules" error={errors?.rules}>
         <div className="mb-2 flex flex-wrap gap-2">
@@ -147,12 +200,26 @@ export function EventForm({
         <p className="flex items-center gap-2 font-bold">
           <MapPinned className="size-5 text-brand" /> Local
         </p>
-        <CityPicker defaultState={defaultState} defaultCity={defaultCity} errors={{ state: errors?.state, city: errors?.city }} />
+        {editing ? (
+          <p className="text-sm text-muted">
+            {initial.city}, {initial.state} <span className="text-xs">(a cidade não muda depois de criado)</span>
+          </p>
+        ) : (
+          <CityPicker defaultState={defaultState} defaultCity={defaultCity} errors={{ state: errors?.state, city: errors?.city }} />
+        )}
         <Field label="Quadra / praça" htmlFor="location_name" error={errors?.location_name}>
-          <Input id="location_name" name="location_name" placeholder="Ex: Praça do Pôr do Sol" maxLength={80} required />
+          <Input id="location_name" name="location_name" defaultValue={initial?.location_name} placeholder="Ex: Praça do Pôr do Sol" maxLength={80} required />
         </Field>
         <Field label="Endereço completo" htmlFor="address" error={errors?.address}>
-          <Input id="address" name="address" placeholder="Rua, número, bairro" maxLength={200} autoComplete="street-address" required />
+          <Input
+            id="address"
+            name="address"
+            defaultValue={initial?.address}
+            placeholder="Rua, número, bairro"
+            maxLength={200}
+            autoComplete="street-address"
+            required
+          />
         </Field>
 
         <Field
@@ -187,8 +254,11 @@ export function EventForm({
       ) : null}
 
       <Button type="submit" size="lg" className="w-full" loading={pending}>
-        Publicar racha
+        {editing ? "Salvar alterações" : "Publicar racha"}
       </Button>
+      {editing ? (
+        <p className="text-center text-xs text-muted">Se mudar o horário, os confirmados recebem um aviso.</p>
+      ) : null}
     </form>
   );
 }

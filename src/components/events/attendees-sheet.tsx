@@ -42,6 +42,9 @@ export function Attendees({
               <span className="w-5 text-center text-xs font-bold text-muted">{i + 1}</span>
               <Avatar src={p.avatar_url} name={p.username} />
               <span className="flex-1 truncate font-semibold">{p.username ?? "Jogador"}</span>
+              {p.status === "arrived" ? (
+                <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-500">Na quadra</span>
+              ) : null}
               {p.user_id === creatorId ? (
                 <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">Organizador</span>
               ) : null}

@@ -1,16 +1,20 @@
 import Link from "next/link";
-import { ChevronRight, LogOut, MapPin, Pencil } from "lucide-react";
+import { ChevronRight, LogOut, MapPin, MapPinCheck, Pencil, ShieldAlert } from "lucide-react";
 import { getCurrentProfile } from "@/services/auth.service";
 import { signOut } from "@/app/actions/auth";
 import { POSITION_LABELS, SKILL_LABELS } from "@/lib/domain";
 import { Avatar } from "@/components/ui/avatar";
 import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/pwa/theme-toggle";
+import { NewEventAlertsToggle } from "@/components/pwa/new-event-alerts-toggle";
+import { getPlayerStats } from "@/services/events.service";
 
 export const metadata = { title: "Perfil" };
 
 export default async function ProfilePage() {
   const profile = (await getCurrentProfile())!;
+  const stats = await getPlayerStats(profile.id);
+  const attendance = stats.finished > 0 ? Math.round((stats.arrived / stats.finished) * 100) : null;
 
   return (
     <main className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-28">
@@ -28,6 +32,21 @@ export default async function ProfilePage() {
         </div>
       </section>
 
+      <section className="mt-4 flex items-center gap-3 rounded-3xl border border-line bg-surface p-4" aria-label="Presença">
+        <span className="grid size-10 place-items-center rounded-2xl bg-green-500/15 text-green-500">
+          <MapPinCheck className="size-5" />
+        </span>
+        <div className="flex-1">
+          <p className="font-semibold">Presença na quadra</p>
+          <p className="text-xs text-muted">
+            {attendance === null
+              ? "Seu histórico aparece aqui depois do primeiro racha."
+              : `Fez check-in em ${stats.arrived} de ${stats.finished} rachas confirmados`}
+          </p>
+        </div>
+        {attendance !== null ? <span className="text-xl font-extrabold text-brand">{attendance}%</span> : null}
+      </section>
+
       <div className="mt-6 space-y-3">
         <Link href="/onboarding" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
           <span className="grid size-10 place-items-center rounded-2xl bg-brand-soft text-brand">
@@ -36,6 +55,18 @@ export default async function ProfilePage() {
           <span className="flex-1 font-semibold">Editar perfil</span>
           <ChevronRight className="size-5 text-muted" />
         </Link>
+
+        <NewEventAlertsToggle initialEnabled={profile.notify_new_events} city={profile.city ?? "sua cidade"} />
+
+        {profile.is_admin ? (
+          <Link href="/admin/reports" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
+            <span className="grid size-10 place-items-center rounded-2xl bg-red-500/10 text-red-500">
+              <ShieldAlert className="size-5" />
+            </span>
+            <span className="flex-1 font-semibold">Moderação de fotos</span>
+            <ChevronRight className="size-5 text-muted" />
+          </Link>
+        ) : null}
 
         <div className="rounded-3xl border border-line bg-surface p-4">
           <p className="mb-3 font-semibold">Aparência</p>

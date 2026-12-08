@@ -4,10 +4,12 @@ import { useRef, useState } from "react";
 import { Camera, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { compressImage } from "@/lib/image";
+import { AVATAR_BUCKET } from "@/lib/storage";
 import { Avatar } from "@/components/ui/avatar";
 
-const MAX_BYTES = 2 * 1024 * 1024;
-const ALLOWED = ["image/jpeg", "image/png", "image/webp"];
+const MAX_INPUT_BYTES = 20 * 1024 * 1024;
+const ALLOWED = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 
 /** Uploads to avatars/<userId>/ (RLS-enforced) and exposes the public URL as a hidden field. */
 export function AvatarUpload({ userId, initialUrl, name }: { userId: string; initialUrl: string | null; name: string | null }) {
@@ -16,20 +18,27 @@ export function AvatarUpload({ userId, initialUrl, name }: { userId: string; ini
   const [uploading, setUploading] = useState(false);
 
   async function handleFile(file: File) {
-    if (!ALLOWED.includes(file.type)) return toast.error("Use uma imagem JPG, PNG ou WebP.");
-    if (file.size > MAX_BYTES) return toast.error("A foto pode ter no máximo 2 MB.");
+    if (!ALLOWED.includes(file.type)) return toast.error("Use uma foto JPG, PNG, WebP ou HEIC.");
+    if (file.size > MAX_INPUT_BYTES) return toast.error("Essa foto é grande demais (máx. 20 MB).");
 
     setUploading(true);
-    const supabase = getSupabaseBrowserClient();
-    const ext = file.type.split("/")[1];
-    const path = `${userId}/${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, file, { cacheControl: "3600", upsert: false });
-    setUploading(false);
-    if (error) {
-      toast.error("Não foi possível enviar a foto.");
-      return;
+    try {
+      // Phone photos are 3–10 MB; a 512 px WebP avatar is ~30 KB and has no EXIF/GPS.
+      const blob = await compressImage(file, 512, 0.85);
+      const ext = blob.type === "image/webp" ? "webp" : "jpg";
+      const path = `${userId}/${Date.now()}.${ext}`;
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase.storage
+        .from(AVATAR_BUCKET)
+        .upload(path, blob, { contentType: blob.type, cacheControl: "31536000", upsert: false });
+      if (error) throw error;
+      setUrl(supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl);
+    } catch (error) {
+      console.error("[avatar-upload]", error);
+      toast.error("Não foi possível enviar a foto. Tente outra.");
+    } finally {
+      setUploading(false);
     }
-    setUrl(supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl);
   }
 
   return (

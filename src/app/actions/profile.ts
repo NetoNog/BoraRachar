@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { profileSchema } from "@/lib/validation";
 import { fromUnknownError, fromZodError, type ActionResult } from "@/lib/action-result";
 import { getCurrentProfile, requireUserId } from "@/services/auth.service";
-import { markTourCompleted, saveProfile } from "@/services/profile.service";
+import { markTourCompleted, saveProfile, setNewEventAlerts } from "@/services/profile.service";
 import { publicEnv } from "@/lib/env";
 import { AVATAR_BUCKET, isOwnStorageUrl } from "@/lib/storage";
 
@@ -51,6 +51,17 @@ export async function saveProfileAction(
 export async function completeTourAction(): Promise<ActionResult> {
   try {
     await markTourCompleted(await requireUserId());
+    return { ok: true, data: undefined };
+  } catch (error) {
+    return fromUnknownError(error);
+  }
+}
+
+export async function setNewEventAlertsAction(enabled: boolean): Promise<ActionResult> {
+  if (typeof enabled !== "boolean") return { ok: false, error: "Valor inválido." };
+  try {
+    await setNewEventAlerts(await requireUserId(), enabled);
+    revalidatePath("/profile");
     return { ok: true, data: undefined };
   } catch (error) {
     return fromUnknownError(error);

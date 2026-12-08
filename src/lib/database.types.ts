@@ -6,7 +6,7 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type PlayerPosition = "point_guard" | "wing" | "center" | "any";
 export type SkillLevel = "casual" | "intermediate" | "competitive";
 export type GameFormat = "3x3" | "4x4" | "5x5" | "21" | "other";
-export type CheckinStatus = "going" | "arrived";
+export type CheckinStatus = "going" | "arrived" | "waitlisted";
 export type MediaTarget = "event_banner" | "avatar";
 export type ReportReason = "offensive" | "nudity" | "violence" | "hate" | "other";
 
@@ -24,6 +24,8 @@ export type Database = {
           skill_level: SkillLevel;
           onboarding_completed: boolean;
           tour_completed: boolean;
+          notify_new_events: boolean;
+          is_admin: boolean;
           created_at: string;
           updated_at: string;
         };
@@ -47,6 +49,7 @@ export type Database = {
           skill_level?: SkillLevel;
           onboarding_completed?: boolean;
           tour_completed?: boolean;
+          notify_new_events?: boolean;
         };
         Relationships: [];
       };
@@ -68,6 +71,8 @@ export type Database = {
           ends_at: string;
           max_players: number | null;
           banner_url: string | null;
+          cancelled_at: string | null;
+          series_id: string | null;
           hype_count: number;
           checkin_count: number;
           created_at: string;
@@ -87,6 +92,7 @@ export type Database = {
           duration_minutes?: number;
           max_players?: number | null;
           banner_url?: string | null;
+          series_id?: string | null;
         };
         Update: {
           title?: string;
@@ -100,6 +106,7 @@ export type Database = {
           duration_minutes?: number;
           max_players?: number | null;
           banner_url?: string | null;
+          cancelled_at?: string | null;
         };
         Relationships: [
           {
@@ -181,6 +188,12 @@ export type Database = {
         Update: { [_ in never]: never };
         Relationships: [];
       };
+      notification_outbox: {
+        Row: { id: number; user_id: string; payload: Json; created_at: string; sent_at: string | null };
+        Insert: { user_id: string; payload: Json };
+        Update: { sent_at?: string | null };
+        Relationships: [];
+      };
       event_reminders: {
         Row: {
           event_id: string;
@@ -209,6 +222,18 @@ export type Database = {
         Args: { p_endpoint: string; p_p256dh: string; p_auth: string };
         Returns: undefined;
       };
+      get_public_event: {
+        Args: { p_id: string };
+        Returns: PublicEvent[];
+      };
+      admin_list_reported_media: {
+        Args: Record<string, never>;
+        Returns: ReportedMedia[];
+      };
+      admin_resolve_media: {
+        Args: { p_url: string; p_action: "remove" | "restore" };
+        Returns: undefined;
+      };
     };
     Enums: {
       player_position: PlayerPosition;
@@ -224,3 +249,36 @@ export type Database = {
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type EventRow = Database["public"]["Tables"]["events"]["Row"];
+
+export type PublicEvent = {
+  id: string;
+  title: string;
+  game_format: GameFormat;
+  city: string;
+  state: string;
+  location_name: string;
+  address: string;
+  latitude: number | null;
+  longitude: number | null;
+  starts_at: string;
+  ends_at: string;
+  max_players: number | null;
+  banner_url: string | null;
+  hype_count: number;
+  checkin_count: number;
+  cancelled_at: string | null;
+  creator_username: string | null;
+};
+
+export type ReportedMedia = {
+  media_url: string;
+  target_type: MediaTarget;
+  target_id: string;
+  owner_username: string | null;
+  report_count: number;
+  reasons: ReportReason[];
+  details: string[];
+  last_reported_at: string;
+  is_live: boolean;
+  is_blocked: boolean;
+};

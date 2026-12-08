@@ -29,3 +29,9 @@ export async function markTourCompleted(userId: string): Promise<void> {
   const { error } = await supabase.from("profiles").update({ tour_completed: true }).eq("id", userId);
   if (error) throw toDomainError(error, "markTourCompleted");
 }
+
+export async function setNewEventAlerts(userId: string, enabled: boolean): Promise<void> {
+  const supabase = await getSupabaseServerClient();
+  const { error } = await supabase.from("profiles").update({ notify_new_events: enabled }).eq("id", userId);
+  if (error) throw toDomainError(error, "setNewEventAlerts");
+}

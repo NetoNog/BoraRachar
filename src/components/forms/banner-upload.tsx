@@ -13,9 +13,17 @@ const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/
 const MAX_INPUT_BYTES = 20 * 1024 * 1024;
 
 /** Optional event photo. Uploads to event-banners/<userId>/ and exposes the URL as a hidden field. */
-export function BannerUpload({ userId, consentError }: { userId: string; consentError?: string }) {
+export function BannerUpload({
+  userId,
+  initialUrl = null,
+  consentError,
+}: {
+  userId: string;
+  initialUrl?: string | null;
+  consentError?: string;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [url, setUrl] = useState<string | null>(initialUrl);
   const [uploading, setUploading] = useState(false);
 
   async function handleFile(file: File) {
@@ -102,7 +110,8 @@ export function BannerUpload({ userId, consentError }: { userId: string; consent
       />
       <input type="hidden" name="banner_url" value={url ?? ""} />
 
-      {url ? (
+      {/* Consent is asked for every new photo; an unchanged banner was already accepted. */}
+      {url && url !== initialUrl ? (
         <label
           className={cn(
             "flex cursor-pointer items-start gap-3 rounded-2xl border p-3 text-sm",

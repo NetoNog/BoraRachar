@@ -9,8 +9,10 @@ import { EventCard, EventRankRow } from "@/components/events/event-card";
 import { CityFilter } from "@/components/location/city-filter";
 import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/cn";
+import { parseLatLng } from "@/lib/ranking";
+import { NearMeToggle } from "@/components/location/near-me-toggle";
 
-type SearchParams = { city?: string; state?: string; format?: string; q?: string };
+type SearchParams = { city?: string; state?: string; format?: string; q?: string; near?: string };
 
 function isFormat(value: string | undefined): value is GameFormat {
   return value !== undefined && (FORMATS as string[]).includes(value);
@@ -40,13 +42,15 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   const format = isFormat(params.format) ? params.format : undefined;
   const search = params.q?.trim().slice(0, 60) || undefined;
 
-  const events = await listCityFeed(profile.id, { city, state, format, search });
+  const near = parseLatLng(params.near);
+  const events = await listCityFeed(profile.id, { city, state, format, search, near });
   const upcoming = [...events].sort((a, b) => a.starts_at.localeCompare(b.starts_at)).slice(0, 8);
   const currentParams: SearchParams = {
     city: browsingOther ? city : undefined,
     state: browsingOther ? state : undefined,
     format,
     q: search,
+    near: near ? params.near : undefined,
   };
 
   return (
@@ -71,6 +75,7 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
           </>
         ) : null}
         {format ? <input type="hidden" name="format" value={format} /> : null}
+        {near ? <input type="hidden" name="near" value={params.near} /> : null}
         <label className="flex h-12 flex-1 items-center gap-2 rounded-2xl border border-line bg-surface px-4 shadow-card">
           <Search className="size-5 text-brand" />
           <span className="sr-only">Buscar rachas</span>
@@ -145,14 +150,17 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
             </div>
           </section>
 
-          <section className="mt-6" aria-label="Ranking de hype">
-            <SectionHeader
-              title={
-                <span className="flex items-center gap-1.5">
-                  Ranking de hype <Flame className="size-5 text-brand" fill="currentColor" />
-                </span>
-              }
-            />
+          <section className="mt-6" aria-label={near ? "Mais perto de você" : "Em alta"}>
+            <div className="mb-3 flex items-center justify-between gap-3 px-5">
+              <h2 className="flex items-center gap-1.5 text-[17px] font-bold">
+                {near ? "Mais perto de você" : "Em alta"}
+                {!near ? <Flame className="size-5 text-brand" fill="currentColor" /> : null}
+              </h2>
+              <NearMeToggle active={Boolean(near)} />
+            </div>
+            {!near ? (
+              <p className="-mt-1 mb-3 px-5 text-xs text-muted">Hype da galera + quão perto está do jogo começar.</p>
+            ) : null}
             <ol className="space-y-3 px-5">
               {events.map((event, index) => (
                 <li key={event.id}>

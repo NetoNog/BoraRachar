@@ -1,34 +1,47 @@
 import "server-only";
 import { cache } from "react";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
-import type { EventRow, GameFormat } from "@/lib/database.types";
+import type { CheckinStatus, EventRow, GameFormat } from "@/lib/database.types";
 import { FEED_WINDOW_DAYS } from "@/lib/domain";
-import type { EventInput } from "@/lib/validation";
+import { distanceKm, rankByHotness, type LatLng } from "@/lib/ranking";
+import type { EventInput, EventUpdateInput } from "@/lib/validation";
 import { DomainError, toDomainError } from "@/services/errors";
 
-export type PlayerPreview = { user_id: string; username: string | null; avatar_url: string | null };
+export type PlayerPreview = {
+  user_id: string;
+  username: string | null;
+  avatar_url: string | null;
+  status: CheckinStatus;
+};
 
 export type FeedEvent = EventRow & {
   creator: { username: string | null; avatar_url: string | null } | null;
+  /** Confirmed players (going/arrived), oldest first. */
   attendees: PlayerPreview[];
   viewerHyped: boolean;
+  /** Set only when the feed is sorted by distance and the court has coordinates. */
+  distanceKm: number | null;
 };
 
 export type EventDetail = FeedEvent & {
-  viewerCheckedIn: boolean;
+  waitlist: PlayerPreview[];
+  viewerStatus: CheckinStatus | null;
+  /** 1-based position when the viewer is on the waitlist. */
+  viewerWaitlistPosition: number | null;
   viewerReminderLead: number | null;
 };
 
 const FEED_SELECT = `
   *,
   creator:profiles!events_creator_id_fkey(username, avatar_url),
-  event_checkins(user_id, created_at, profiles(username, avatar_url))
+  event_checkins(user_id, status, created_at, profiles(username, avatar_url))
 ` as const;
 
 type RawEvent = EventRow & {
   creator: { username: string | null; avatar_url: string | null } | null;
   event_checkins: {
     user_id: string;
+    status: CheckinStatus;
     created_at: string;
     profiles: { username: string | null; avatar_url: string | null } | null;
   }[];
@@ -37,12 +50,24 @@ type RawEvent = EventRow & {
 function toPreviews(raw: RawEvent["event_checkins"]): PlayerPreview[] {
   return [...raw]
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
-    .map((c) => ({ user_id: c.user_id, username: c.profiles?.username ?? null, avatar_url: c.profiles?.avatar_url ?? null }));
+    .map((c) => ({
+      user_id: c.user_id,
+      username: c.profiles?.username ?? null,
+      avatar_url: c.profiles?.avatar_url ?? null,
+      status: c.status,
+    }));
 }
 
-function normalize(raw: RawEvent, viewerHyped: boolean): FeedEvent {
+function normalize(raw: RawEvent, viewerHyped: boolean, origin: LatLng | null = null): FeedEvent {
   const { event_checkins, ...event } = raw;
-  return { ...event, attendees: toPreviews(event_checkins), viewerHyped };
+  const hasCoords = event.latitude !== null && event.longitude !== null;
+  return {
+    ...event,
+    attendees: toPreviews(event_checkins).filter((p) => p.status !== "waitlisted"),
+    viewerHyped,
+    distanceKm:
+      origin && hasCoords ? distanceKm(origin, { latitude: event.latitude!, longitude: event.longitude! }) : null,
+  };
 }
 
 export type FeedFilters = {
@@ -50,11 +75,14 @@ export type FeedFilters = {
   state: string;
   format?: GameFormat;
   search?: string;
+  /** When set, the feed is sorted by distance from this point. */
+  near?: LatLng | null;
 };
 
 /**
  * Active games in the city (running now or starting within FEED_WINDOW_DAYS),
- * ranked by hype, then by start time. One query + one query for viewer hypes (no N+1).
+ * ranked by "hot" score (hype cooled by time to kick-off) or by distance.
+ * One query + one query for viewer hypes (no N+1).
  */
 export async function listCityFeed(viewerId: string, filters: FeedFilters): Promise<FeedEvent[]> {
   const supabase = await getSupabaseServerClient();
@@ -66,11 +94,12 @@ export async function listCityFeed(viewerId: string, filters: FeedFilters): Prom
     .select(FEED_SELECT)
     .eq("state", filters.state)
     .eq("city", filters.city)
+    .is("cancelled_at", null)
     .gt("ends_at", now.toISOString())
     .lte("starts_at", horizon.toISOString())
-    .order("hype_count", { ascending: false })
+    .in("event_checkins.status", ["going", "arrived"])
     .order("starts_at", { ascending: true })
-    .limit(50)
+    .limit(100)
     .limit(5, { referencedTable: "event_checkins" });
 
   if (filters.format) query = query.eq("game_format", filters.format);
@@ -95,17 +124,23 @@ export async function listCityFeed(viewerId: string, filters: FeedFilters): Prom
   if (hypesError) throw toDomainError(hypesError, "listCityFeed.hypes");
 
   const hyped = new Set(hypes.map((h) => h.event_id));
-  return data.map((e) => normalize(e, hyped.has(e.id)));
+  const events = data.map((e) => normalize(e, hyped.has(e.id), filters.near ?? null));
+
+  if (filters.near) {
+    // Courts without coordinates go last, keeping their hot-score order.
+    const ranked = rankByHotness(events, now);
+    return ranked.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+  }
+  return rankByHotness(events, now);
 }
 
 /** Cached per request: page and generateMetadata share one fetch. */
 export const getEventDetail = cache(async (viewerId: string, eventId: string): Promise<EventDetail | null> => {
   const supabase = await getSupabaseServerClient();
 
-  const [eventResult, hypeResult, checkinResult, reminderResult] = await Promise.all([
+  const [eventResult, hypeResult, reminderResult] = await Promise.all([
     supabase.from("events").select(FEED_SELECT).eq("id", eventId).overrideTypes<RawEvent[], { merge: false }>(),
     supabase.from("event_hypes").select("event_id").eq("event_id", eventId).eq("user_id", viewerId).maybeSingle(),
-    supabase.from("event_checkins").select("event_id").eq("event_id", eventId).eq("user_id", viewerId).maybeSingle(),
     supabase
       .from("event_reminders")
       .select("lead_minutes")
@@ -118,58 +153,122 @@ export const getEventDetail = cache(async (viewerId: string, eventId: string): P
   const raw = eventResult.data[0];
   if (!raw) return null;
 
+  const everyone = toPreviews(raw.event_checkins);
+  const waitlist = everyone.filter((p) => p.status === "waitlisted");
+  const viewer = everyone.find((p) => p.user_id === viewerId);
+  const position = waitlist.findIndex((p) => p.user_id === viewerId);
+
   return {
     ...normalize(raw, Boolean(hypeResult.data)),
-    viewerCheckedIn: Boolean(checkinResult.data),
+    waitlist,
+    viewerStatus: viewer?.status ?? null,
+    viewerWaitlistPosition: position >= 0 ? position + 1 : null,
     viewerReminderLead: reminderResult.data?.lead_minutes ?? null,
   };
 });
 
-/** Upcoming games the user confirmed or organizes. */
-export async function listMyEvents(viewerId: string): Promise<{ going: FeedEvent[]; organizing: FeedEvent[] }> {
+/** Upcoming games the user is on (confirmed or waitlisted) or organizes, including cancelled ones. */
+export async function listMyEvents(
+  viewerId: string,
+): Promise<{ going: FeedEvent[]; waitlisted: FeedEvent[]; organizing: FeedEvent[] }> {
   const supabase = await getSupabaseServerClient();
   const now = new Date().toISOString();
 
   const { data: checkins, error: checkinsError } = await supabase
     .from("event_checkins")
-    .select("event_id")
+    .select("event_id, status")
     .eq("user_id", viewerId);
   if (checkinsError) throw toDomainError(checkinsError, "listMyEvents.checkins");
 
-  const goingIds = checkins.map((c) => c.event_id);
-  const orFilter = goingIds.length
-    ? `creator_id.eq.${viewerId},id.in.(${goingIds.join(",")})`
-    : `creator_id.eq.${viewerId}`;
+  const ids = checkins.map((c) => c.event_id);
+  const orFilter = ids.length ? `creator_id.eq.${viewerId},id.in.(${ids.join(",")})` : `creator_id.eq.${viewerId}`;
 
   const { data, error } = await supabase
     .from("events")
     .select(FEED_SELECT)
     .or(orFilter)
     .gt("ends_at", now)
+    .in("event_checkins.status", ["going", "arrived"])
     .order("starts_at", { ascending: true })
     .limit(5, { referencedTable: "event_checkins" })
     .overrideTypes<RawEvent[], { merge: false }>();
   if (error) throw toDomainError(error, "listMyEvents");
 
-  const going = new Set(goingIds);
+  const statusById = new Map(checkins.map((c) => [c.event_id, c.status]));
   const events = data.map((e) => normalize(e, false));
+  const notMine = (e: FeedEvent) => e.creator_id !== viewerId;
   return {
-    going: events.filter((e) => going.has(e.id)),
+    going: events.filter((e) => notMine(e) && ["going", "arrived"].includes(statusById.get(e.id) ?? "")),
+    waitlisted: events.filter((e) => notMine(e) && statusById.get(e.id) === "waitlisted"),
     organizing: events.filter((e) => e.creator_id === viewerId),
   };
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Creates one game, or a weekly series of `repeat_weeks` games sharing a series_id. */
 export async function createEvent(creatorId: string, input: EventInput): Promise<string> {
   const supabase = await getSupabaseServerClient();
-  const { data, error } = await supabase
+  const weeks = input.repeat_weeks;
+  const seriesId = weeks > 1 ? crypto.randomUUID() : null;
+  const firstStart = new Date(input.starts_at).getTime();
+
+  const rows = Array.from({ length: weeks }, (_, week) => ({
+    creator_id: creatorId,
+    series_id: seriesId,
+    title: input.title,
+    rules: input.rules || null,
+    game_format: input.game_format,
+    city: input.city,
+    state: input.state,
+    location_name: input.location_name,
+    address: input.address,
+    latitude: input.latitude,
+    longitude: input.longitude,
+    // UTC week offset keeps the local kick-off time in Brazil (no DST since 2019).
+    starts_at: new Date(firstStart + week * WEEK_MS).toISOString(),
+    duration_minutes: input.duration_minutes,
+    max_players: input.max_players,
+    banner_url: input.banner_url,
+  }));
+
+  const { data, error } = await supabase.from("events").insert(rows).select("id, starts_at");
+  if (error) throw toDomainError(error, "createEvent");
+
+  // The organizer is automatically on every game of the series.
+  const { error: checkinError } = await supabase
+    .from("event_checkins")
+    .insert(data.map((e) => ({ event_id: e.id, user_id: creatorId })));
+  if (checkinError) console.error("[createEvent.autoCheckin]", checkinError);
+
+  const first = [...data].sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+  if (!first) throw new DomainError("unexpected", "Não foi possível criar o racha.");
+  return first.id;
+}
+
+async function requireOwnedEvent(userId: string, eventId: string): Promise<EventRow> {
+  const supabase = await getSupabaseServerClient();
+  const { data, error } = await supabase.from("events").select("*").eq("id", eventId).maybeSingle();
+  if (error) throw toDomainError(error, "requireOwnedEvent");
+  if (!data || data.creator_id !== userId) throw new DomainError("not_found", "Racha não encontrado.");
+  if (data.cancelled_at) throw new DomainError("event_closed", "Esse racha foi cancelado.");
+  return data;
+}
+
+/** Edits a single game (city/state stay fixed). Players are notified by DB triggers. */
+export async function updateEvent(userId: string, eventId: string, input: EventUpdateInput): Promise<void> {
+  const current = await requireOwnedEvent(userId, eventId);
+  if (input.banner_url && input.banner_url !== current.banner_url && !input.banner_consent) {
+    throw new DomainError("invalid_input", "Confirme que a foto respeita todos os jogadores.");
+  }
+
+  const supabase = await getSupabaseServerClient();
+  const { error } = await supabase
     .from("events")
-    .insert({
-      creator_id: creatorId,
+    .update({
       title: input.title,
       rules: input.rules || null,
       game_format: input.game_format,
-      city: input.city,
-      state: input.state,
       location_name: input.location_name,
       address: input.address,
       latitude: input.latitude,
@@ -179,17 +278,30 @@ export async function createEvent(creatorId: string, input: EventInput): Promise
       max_players: input.max_players,
       banner_url: input.banner_url,
     })
-    .select("id")
-    .single();
-  if (error) throw toDomainError(error, "createEvent");
+    .eq("id", eventId)
+    .eq("creator_id", userId);
+  if (error) throw toDomainError(error, "updateEvent");
+}
 
-  // The organizer is automatically on the list.
-  const { error: checkinError } = await supabase
-    .from("event_checkins")
-    .insert({ event_id: data.id, user_id: creatorId });
-  if (checkinError) console.error("[createEvent.autoCheckin]", checkinError);
+/** Cancels one game or this and the following games of its series. Returns how many were cancelled. */
+export async function cancelEvent(userId: string, eventId: string, scope: "one" | "series"): Promise<number> {
+  const current = await requireOwnedEvent(userId, eventId);
+  const supabase = await getSupabaseServerClient();
 
-  return data.id;
+  let query = supabase
+    .from("events")
+    .update({ cancelled_at: new Date().toISOString() })
+    .eq("creator_id", userId)
+    .is("cancelled_at", null);
+
+  query =
+    scope === "series" && current.series_id
+      ? query.eq("series_id", current.series_id).gte("starts_at", current.starts_at)
+      : query.eq("id", eventId);
+
+  const { data, error } = await query.select("id");
+  if (error) throw toDomainError(error, "cancelEvent");
+  return data.length;
 }
 
 /** One hype per user per event (PK). Returns the fresh count. Idempotent. */
@@ -204,23 +316,77 @@ export async function hypeEvent(userId: string, eventId: string): Promise<{ hype
   return { hypeCount: data.hype_count };
 }
 
-export async function setCheckin(
-  userId: string,
-  eventId: string,
-  going: boolean,
-): Promise<{ checkinCount: number }> {
+export type CheckinResult = { status: CheckinStatus | null; checkinCount: number; waitlistPosition: number | null };
+
+async function readCheckinState(userId: string, eventId: string): Promise<CheckinResult> {
+  const supabase = await getSupabaseServerClient();
+  const [eventResult, listResult] = await Promise.all([
+    supabase.from("events").select("checkin_count").eq("id", eventId).maybeSingle(),
+    supabase
+      .from("event_checkins")
+      .select("user_id, status, created_at")
+      .eq("event_id", eventId)
+      .order("created_at", { ascending: true }),
+  ]);
+  if (eventResult.error) throw toDomainError(eventResult.error, "readCheckinState.event");
+  if (listResult.error) throw toDomainError(listResult.error, "readCheckinState.list");
+  if (!eventResult.data) throw new DomainError("not_found", "Racha não encontrado.");
+
+  const mine = listResult.data.find((c) => c.user_id === userId);
+  const waitlist = listResult.data.filter((c) => c.status === "waitlisted");
+  const position = waitlist.findIndex((c) => c.user_id === userId);
+  return {
+    status: mine?.status ?? null,
+    checkinCount: eventResult.data.checkin_count,
+    waitlistPosition: position >= 0 ? position + 1 : null,
+  };
+}
+
+/** Joins (confirmed or waitlist, decided by the DB) or leaves a game. */
+export async function setCheckin(userId: string, eventId: string, join: boolean): Promise<CheckinResult> {
   const supabase = await getSupabaseServerClient();
 
-  if (going) {
+  if (join) {
     const { error } = await supabase.from("event_checkins").insert({ event_id: eventId, user_id: userId });
     if (error && error.code !== "23505") throw toDomainError(error, "setCheckin.insert");
   } else {
     const { error } = await supabase.from("event_checkins").delete().eq("event_id", eventId).eq("user_id", userId);
     if (error) throw toDomainError(error, "setCheckin.delete");
   }
+  return readCheckinState(userId, eventId);
+}
 
-  const { data, error } = await supabase.from("events").select("checkin_count").eq("id", eventId).maybeSingle();
-  if (error) throw toDomainError(error, "setCheckin.read");
-  if (!data) throw new DomainError("not_found", "Racha não encontrado.");
-  return { checkinCount: data.checkin_count };
+/** "Cheguei na quadra": only from 30 min before kick-off until the end (enforced in the DB). */
+export async function markArrived(userId: string, eventId: string): Promise<CheckinResult> {
+  const supabase = await getSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("event_checkins")
+    .update({ status: "arrived" })
+    .eq("event_id", eventId)
+    .eq("user_id", userId)
+    .eq("status", "going")
+    .select("status");
+  if (error) throw toDomainError(error, "markArrived");
+  if (data.length === 0) throw new DomainError("invalid_input", "Confirme presença no racha antes de fazer o check-in.");
+  return readCheckinState(userId, eventId);
+}
+
+export type PlayerStats = { finished: number; arrived: number };
+
+/** Attendance record: finished games the player confirmed vs. games they checked in at the court. */
+export async function getPlayerStats(userId: string): Promise<PlayerStats> {
+  const supabase = await getSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("event_checkins")
+    .select("status, events!inner(ends_at, cancelled_at, creator_id)")
+    .eq("user_id", userId)
+    .neq("status", "waitlisted")
+    .lt("events.ends_at", new Date().toISOString())
+    .is("events.cancelled_at", null)
+    .overrideTypes<{ status: CheckinStatus; events: { creator_id: string } }[], { merge: false }>();
+  if (error) throw toDomainError(error, "getPlayerStats");
+
+  // Organizers are auto-listed in their own games; count only games they joined as players.
+  const played = data.filter((c) => c.events.creator_id !== userId);
+  return { finished: played.length, arrived: played.filter((c) => c.status === "arrived").length };
 }

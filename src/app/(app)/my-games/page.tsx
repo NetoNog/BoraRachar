@@ -7,8 +7,8 @@ import { EventRankRow } from "@/components/events/event-card";
 export const metadata = { title: "Meus rachas" };
 
 export default async function MyGamesPage() {
-  const { going, organizing } = await listMyEvents(await requireUserId());
-  const empty = going.length === 0 && organizing.length === 0;
+  const { going, waitlisted, organizing } = await listMyEvents(await requireUserId());
+  const empty = going.length === 0 && waitlisted.length === 0 && organizing.length === 0;
 
   return (
     <main className="px-5 pt-[calc(env(safe-area-inset-top)+20px)] pb-28">
@@ -36,6 +36,19 @@ export default async function MyGamesPage() {
               <h2 className="mb-3 font-bold">Vou colar ({going.length})</h2>
               <ol className="space-y-3">
                 {going.map((event, i) => (
+                  <li key={event.id}>
+                    <EventRankRow event={event} rank={i + 1} />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          ) : null}
+          {waitlisted.length > 0 ? (
+            <section>
+              <h2 className="mb-1 font-bold">Lista de espera ({waitlisted.length})</h2>
+              <p className="mb-3 text-xs text-muted">Se abrir vaga você entra sozinho e recebe um aviso.</p>
+              <ol className="space-y-3">
+                {waitlisted.map((event, i) => (
                   <li key={event.id}>
                     <EventRankRow event={event} rank={i + 1} />
                   </li>

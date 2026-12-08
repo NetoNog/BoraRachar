@@ -3,9 +3,10 @@
 import { Share2 } from "lucide-react";
 import { toast } from "sonner";
 
-export function ShareButton({ title }: { title: string }) {
+/** Shares the public preview link (/r/:id), which works without login and renders a WhatsApp card. */
+export function ShareButton({ title, eventId }: { title: string; eventId: string }) {
   async function share() {
-    const url = window.location.href;
+    const url = `${window.location.origin}/r/${eventId}`;
     const text = `Bora colar no racha "${title}"? 🏀🔥`;
     if (navigator.share) {
       try {

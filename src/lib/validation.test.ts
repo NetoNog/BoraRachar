@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventSchema, mediaReportSchema, profileSchema, pushSubscriptionSchema, reminderLeadSchema } from "@/lib/validation";
+import { eventSchema, eventUpdateSchema, mediaReportSchema, profileSchema, pushSubscriptionSchema, reminderLeadSchema } from "@/lib/validation";
 
 const inOneHour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
@@ -107,5 +107,24 @@ describe("mediaReportSchema", () => {
   it("rejects unknown targets and reasons", () => {
     expect(mediaReportSchema.safeParse({ ...valid, target_type: "event" }).success).toBe(false);
     expect(mediaReportSchema.safeParse({ ...valid, reason: "spam" }).success).toBe(false);
+  });
+});
+
+describe("weekly series / editing", () => {
+  it("defaults to a single game and caps the series at 8 weeks", () => {
+    expect(eventSchema.parse(validEvent()).repeat_weeks).toBe(1);
+    expect(eventSchema.parse({ ...validEvent(), repeat_weeks: "4" }).repeat_weeks).toBe(4);
+    expect(eventSchema.safeParse({ ...validEvent(), repeat_weeks: "9" }).success).toBe(false);
+    expect(eventSchema.safeParse({ ...validEvent(), repeat_weeks: "0" }).success).toBe(false);
+  });
+
+  it("does not accept city/state changes when editing", () => {
+    const parsed = eventUpdateSchema.parse({ ...validEvent(), city: "Outra", state: "RJ" });
+    expect(parsed).not.toHaveProperty("city");
+    expect(parsed).not.toHaveProperty("state");
+  });
+
+  it("still enforces the event rules when editing", () => {
+    expect(eventUpdateSchema.safeParse({ ...validEvent(), starts_at: "2020-01-01T10:00:00.000Z" }).success).toBe(false);
   });
 });

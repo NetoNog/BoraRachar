@@ -60,10 +60,55 @@ type ClaimedReminder = {
 
 /** Skip reminders for games that already started more than this long ago (e.g. cron outage). */
 const STALE_AFTER_START_MS = 15 * 60 * 1000;
+/** Outbox messages older than this are dropped instead of delivered late. */
+const OUTBOX_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+type AdminClient = ReturnType<typeof getSupabaseAdminClient>;
+type Message = { userId: string; payload: PushPayload };
+type FanOutResult = { sent: number; failed: number; removed: number };
+
+/** Sends each message to every registered device of its user; prunes dead subscriptions. */
+async function fanOut(admin: AdminClient, messages: Message[]): Promise<FanOutResult> {
+  if (messages.length === 0) return { sent: 0, failed: 0, removed: 0 };
+
+  const userIds = [...new Set(messages.map((m) => m.userId))];
+  const { data: subscriptions, error } = await admin
+    .from("push_subscriptions")
+    .select("id, user_id, endpoint, p256dh, auth")
+    .in("user_id", userIds);
+  if (error) throw toDomainError(error, "fanOut.subscriptions");
+
+  const byUser = new Map<string, (PushTarget & { id: string })[]>();
+  for (const s of subscriptions) {
+    const list = byUser.get(s.user_id) ?? [];
+    list.push(s);
+    byUser.set(s.user_id, list);
+  }
+
+  const goneIds = new Set<string>();
+  let sent = 0;
+  let failed = 0;
+  await Promise.all(
+    messages.flatMap((message) =>
+      (byUser.get(message.userId) ?? []).map(async (target) => {
+        const result = await sendPush(target, message.payload);
+        if (result === "sent") sent += 1;
+        else if (result === "gone") goneIds.add(target.id);
+        else failed += 1;
+      }),
+    ),
+  );
+
+  if (goneIds.size > 0) {
+    const { error: cleanupError } = await admin.from("push_subscriptions").delete().in("id", [...goneIds]);
+    if (cleanupError) console.error("[fanOut.cleanup]", cleanupError);
+  }
+  return { sent, failed, removed: goneIds.size };
+}
 
 /**
  * Atomically claims due reminders (UPDATE ... RETURNING, so concurrent runs never
- * double-send), then fans out pushes to every device of each user.
+ * double-send), then fans out pushes with Waze/Maps links.
  */
 export async function dispatchDueReminders(now: Date = new Date()) {
   const admin = getSupabaseAdminClient();
@@ -77,55 +122,61 @@ export async function dispatchDueReminders(now: Date = new Date()) {
     .overrideTypes<ClaimedReminder[], { merge: false }>();
   if (error) throw toDomainError(error, "dispatchDueReminders.claim");
 
-  const fresh = claimed.filter(
-    (r) => r.events !== null && new Date(r.events.starts_at).getTime() > now.getTime() - STALE_AFTER_START_MS,
-  );
-  if (fresh.length === 0) return { claimed: claimed.length, sent: 0, failed: 0, removed: 0 };
-
-  const userIds = [...new Set(fresh.map((r) => r.user_id))];
-  const { data: subscriptions, error: subsError } = await admin
-    .from("push_subscriptions")
-    .select("id, user_id, endpoint, p256dh, auth")
-    .in("user_id", userIds);
-  if (subsError) throw toDomainError(subsError, "dispatchDueReminders.subscriptions");
-
-  const byUser = new Map<string, (PushTarget & { id: string })[]>();
-  for (const s of subscriptions) {
-    const list = byUser.get(s.user_id) ?? [];
-    list.push(s);
-    byUser.set(s.user_id, list);
-  }
-
   const siteUrl = publicEnv.siteUrl();
-  const goneIds: string[] = [];
-  let sent = 0;
-  let failed = 0;
-
-  await Promise.all(
-    fresh.flatMap((reminder) => {
+  const messages: Message[] = claimed
+    .filter((r) => r.events !== null && new Date(r.events.starts_at).getTime() > now.getTime() - STALE_AFTER_START_MS)
+    .map((reminder) => {
       const event = reminder.events!;
       const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
-      const payload: PushPayload = {
-        title: `🏀 ${event.title} começa às ${formatTime(event.starts_at)}`,
-        body: `${event.location_name} — toque para traçar a rota.`,
-        tag: `reminder-${reminder.event_id}`,
-        url: `${siteUrl}/events/${reminder.event_id}`,
-        wazeUrl: wazeUrl(destination),
-        mapsUrl: googleMapsUrl(destination),
+      return {
+        userId: reminder.user_id,
+        payload: {
+          title: `🏀 ${event.title} começa às ${formatTime(event.starts_at)}`,
+          body: `${event.location_name} — toque para traçar a rota.`,
+          tag: `reminder-${reminder.event_id}`,
+          url: `${siteUrl}/events/${reminder.event_id}`,
+          wazeUrl: wazeUrl(destination),
+          mapsUrl: googleMapsUrl(destination),
+        },
       };
-      return (byUser.get(reminder.user_id) ?? []).map(async (target) => {
-        const result = await sendPush(target, payload);
-        if (result === "sent") sent += 1;
-        else if (result === "gone") goneIds.push(target.id);
-        else failed += 1;
-      });
-    }),
-  );
+    });
 
-  if (goneIds.length > 0) {
-    const { error: cleanupError } = await admin.from("push_subscriptions").delete().in("id", goneIds);
-    if (cleanupError) console.error("[dispatchDueReminders.cleanup]", cleanupError);
-  }
+  return { claimed: claimed.length, ...(await fanOut(admin, messages)) };
+}
 
-  return { claimed: claimed.length, sent, failed, removed: goneIds.length };
+type OutboxPayload = { title?: unknown; body?: unknown; path?: unknown; tag?: unknown };
+
+/** Delivers notifications queued by database triggers (cancel, waitlist, new racha, moderation). */
+export async function dispatchOutbox(now: Date = new Date()) {
+  const admin = getSupabaseAdminClient();
+
+  const { data: claimed, error } = await admin
+    .from("notification_outbox")
+    .update({ sent_at: now.toISOString() })
+    .is("sent_at", null)
+    .select("user_id, payload, created_at");
+  if (error) throw toDomainError(error, "dispatchOutbox.claim");
+
+  const siteUrl = publicEnv.siteUrl();
+  const messages: Message[] = claimed
+    .filter((row) => now.getTime() - new Date(row.created_at).getTime() < OUTBOX_MAX_AGE_MS)
+    .flatMap((row) => {
+      const p = row.payload as OutboxPayload;
+      if (typeof p.title !== "string" || typeof p.body !== "string") return [];
+      // Paths come from our own triggers; accept internal paths only.
+      const path = typeof p.path === "string" && p.path.startsWith("/") && !p.path.startsWith("//") ? p.path : "/";
+      return [
+        {
+          userId: row.user_id,
+          payload: {
+            title: p.title,
+            body: p.body,
+            tag: typeof p.tag === "string" ? p.tag : "pickup",
+            url: `${siteUrl}${path}`,
+          },
+        },
+      ];
+    });
+
+  return { claimed: claimed.length, ...(await fanOut(admin, messages)) };
 }

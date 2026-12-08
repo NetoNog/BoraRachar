@@ -8,6 +8,8 @@ export class DomainError extends Error {
       | "event_closed"
       | "invalid_input"
       | "media_blocked"
+      | "rate_limited"
+      | "forbidden"
       | "unexpected",
     message: string,
   ) {
@@ -21,6 +23,27 @@ type PostgrestLikeError = { code?: string; message?: string } | null;
 /** Maps Postgres/PostgREST errors raised by our triggers to DomainErrors. */
 export function toDomainError(error: PostgrestLikeError, context: string): DomainError {
   const message = error?.message ?? "";
+  if (message.includes("rate_limited")) {
+    return new DomainError("rate_limited", "Calma aí! Você atingiu o limite diário. Tente de novo amanhã.");
+  }
+  if (message.includes("reporter_not_eligible")) {
+    return new DomainError(
+      "forbidden",
+      "Para denunciar, confirme seu e-mail e espere 24h após criar a conta. Isso evita denúncias falsas.",
+    );
+  }
+  if (message.includes("arrival_window_closed")) {
+    return new DomainError("invalid_input", "O check-in na quadra abre 30 min antes do racha e vai até o fim do jogo.");
+  }
+  if (message.includes("invalid_status_change")) {
+    return new DomainError("invalid_input", "Essa mudança de presença não é permitida.");
+  }
+  if (message.includes("event_cancelled")) {
+    return new DomainError("event_closed", "Esse racha foi cancelado.");
+  }
+  if (message.includes("forbidden") || error?.code === "42501") {
+    return new DomainError("forbidden", "Você não tem permissão para isso.");
+  }
   if (message.includes("media_blocked")) {
     return new DomainError("media_blocked", "Essa foto foi removida após denúncias e não pode ser usada.");
   }

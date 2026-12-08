@@ -23,38 +23,63 @@ export const profileSchema = z.object({
 });
 export type ProfileInput = z.infer<typeof profileSchema>;
 
-export const eventSchema = z
-  .object({
-    title: trimmed(3, 60, "Título"),
-    rules: z.string().trim().max(1000, "Regras podem ter no máximo 1000 caracteres").optional().default(""),
-    game_format: z.enum(["3x3", "4x4", "5x5", "21", "other"]),
-    starts_at: z.iso.datetime({ offset: true, message: "Data e horário inválidos" }),
-    duration_minutes: z.coerce.number().int().min(15, "Mínimo de 15 min").max(720, "Máximo de 12h"),
-    max_players: optionalNumber.pipe(
-      z.number().int().min(2, "Mínimo de 2 vagas").max(100, "Máximo de 100 vagas").nullable(),
-    ),
-    state: z.enum(BRAZIL_STATES, { message: "Selecione o estado" }),
-    city: trimmed(2, 80, "Cidade"),
-    location_name: trimmed(2, 80, "Nome da quadra"),
-    address: trimmed(5, 200, "Endereço"),
-    banner_url: z.preprocess((v) => (v === "" ? null : v), z.url().max(500).nullable().optional().default(null)),
-    banner_consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).optional().default(false),
-    latitude: optionalNumber.pipe(z.number().min(-90).max(90).nullable()),
-    longitude: optionalNumber.pipe(z.number().min(-180).max(180).nullable()),
-  })
-  .refine((e) => (e.latitude === null) === (e.longitude === null), {
-    message: "Informe latitude e longitude juntas",
-    path: ["latitude"],
-  })
-  .refine((e) => e.banner_url === null || e.banner_consent, {
-    message: "Confirme que a foto respeita todos os jogadores",
-    path: ["banner_consent"],
-  })
-  .refine((e) => new Date(e.starts_at).getTime() > Date.now() - 5 * 60 * 1000, {
-    message: "O racha precisa começar no futuro",
-    path: ["starts_at"],
-  });
+const eventFields = z.object({
+  title: trimmed(3, 60, "Título"),
+  rules: z.string().trim().max(1000, "Regras podem ter no máximo 1000 caracteres").optional().default(""),
+  game_format: z.enum(["3x3", "4x4", "5x5", "21", "other"]),
+  starts_at: z.iso.datetime({ offset: true, message: "Data e horário inválidos" }),
+  duration_minutes: z.coerce.number().int().min(15, "Mínimo de 15 min").max(720, "Máximo de 12h"),
+  max_players: optionalNumber.pipe(
+    z.number().int().min(2, "Mínimo de 2 vagas").max(100, "Máximo de 100 vagas").nullable(),
+  ),
+  location_name: trimmed(2, 80, "Nome da quadra"),
+  address: trimmed(5, 200, "Endereço"),
+  banner_url: z.preprocess((v) => (v === "" ? null : v), z.url().max(500).nullable().optional().default(null)),
+  banner_consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).optional().default(false),
+  latitude: optionalNumber.pipe(z.number().min(-90).max(90).nullable()),
+  longitude: optionalNumber.pipe(z.number().min(-180).max(180).nullable()),
+});
+
+type EventFields = z.infer<typeof eventFields>;
+
+function withEventRules<T extends z.ZodType<EventFields>>(schema: T) {
+  return schema
+    .refine((e) => (e.latitude === null) === (e.longitude === null), {
+      message: "Informe latitude e longitude juntas",
+      path: ["latitude"],
+    })
+    .refine((e) => new Date(e.starts_at).getTime() > Date.now() - 5 * 60 * 1000, {
+      message: "O racha precisa começar no futuro",
+      path: ["starts_at"],
+    });
+}
+
+/** Weekly series: 1 = single game, up to 8 consecutive weeks. */
+export const MAX_REPEAT_WEEKS = 8;
+
+export const eventSchema = withEventRules(
+  eventFields
+    .extend({
+      state: z.enum(BRAZIL_STATES, { message: "Selecione o estado" }),
+      city: trimmed(2, 80, "Cidade"),
+      repeat_weeks: z.preprocess(
+        (v) => (v === "" || v === undefined || v === null ? 1 : v),
+        z.coerce.number().int().min(1).max(MAX_REPEAT_WEEKS),
+      ),
+    })
+    .refine((e) => e.banner_url === null || e.banner_consent, {
+      message: "Confirme que a foto respeita todos os jogadores",
+      path: ["banner_consent"],
+    }),
+);
 export type EventInput = z.infer<typeof eventSchema>;
+
+/**
+ * Editing keeps city/state (the feed key) fixed. Consent is only required
+ * when the banner changes, which the action checks against the stored URL.
+ */
+export const eventUpdateSchema = withEventRules(eventFields);
+export type EventUpdateInput = z.infer<typeof eventUpdateSchema>;
 
 export const uuidSchema = z.uuid("Evento inválido");
 

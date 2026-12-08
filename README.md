@@ -9,6 +9,13 @@ PWA mobile-first para organizar, divulgar e reunir jogadores para **rachas de ba
 - Lembretes por **Web Push** (15 min a 2 h antes) que abrem a rota direto ao tocar
 - Login por e-mail/senha ou Google, setup de perfil obrigatório e tour guiado
 - Tema escuro por padrão + tema claro (inspirado no mockup de referência), instalável no Android e iOS
+- Rachas semanais (série de até 8 semanas), edição e cancelamento com aviso aos jogadores
+- Lista de espera automática: se alguém sai, o primeiro da fila entra e recebe push
+- "Perto de mim" (ordena por distância) e ranking "Em alta" que mistura hype com a proximidade do jogo
+- "Cheguei!" na quadra (30 min antes até o fim) e taxa de presença no perfil
+- Push opcional de racha novo na cidade
+- Link público `/r/:id` com prévia (Open Graph) para WhatsApp, sem precisar de login
+- Banner do racha + moderação por denúncia, com limites anti-abuso e painel `/admin/reports`
 
 ## Stack
 
@@ -24,8 +31,11 @@ src/
 │   │   ├── page.tsx              # Feed: formatos, próximos rachas, ranking de hype
 │   │   ├── events/new/           # Criar racha
 │   │   ├── events/[id]/          # Detalhes: hype, check-in, rota, lembrete
-│   │   ├── my-games/             # Rachas confirmados e organizados
+│   │   ├── events/[id]/edit/     # Editar racha (organizador)
+│   │   ├── my-games/             # Confirmados, lista de espera e organizados
+│   │   ├── admin/reports/        # Moderação de fotos (is_admin)
 │   │   └── profile/              # Perfil, tema, instalar app, sair
+│   ├── r/[id]/                   # Link público + imagem Open Graph (sem login)
 │   ├── login/ · onboarding/ · offline/
 │   ├── auth/callback/route.ts    # Troca o code do OAuth/e-mail por sessão
 │   ├── api/cron/reminders/       # Dispara lembretes vencidos (protegido por CRON_SECRET)
@@ -90,7 +100,26 @@ Ao tocar na notificação abre a rota no Google Maps; no Android/desktop há tam
 - O organizador pode anexar um **banner** ao criar o racha. A foto é comprimida no navegador (WebP, até 1600 px, sem EXIF/GPS) e enviada para o bucket `event-banners/<user_id>/`. É obrigatório confirmar que a foto respeita todos.
 - Banners e avatares podem ser **denunciados** por qualquer jogador (uma vez por foto, nunca a própria).
 - Com **3 denúncias de jogadores diferentes**, um trigger tira a foto do ar (o racha volta para a ilustração padrão) e bloqueia aquela URL para não ser reutilizada. O arquivo continua no Storage para revisão.
-- Para revisar: no SQL Editor, `select * from media_reports order by created_at desc;`. Para reabilitar uma foto, apague as denúncias dela.
+- Só denuncia quem tem e-mail confirmado e conta com mais de 24h, no máximo 10 denúncias por dia. Cada jogador cria no máximo 20 rachas por dia.
+- Quem tem a foto removida recebe um push.
+- **Painel de moderação** em `/admin/reports` (o link aparece no Perfil). Para dar acesso:
+  ```sql
+  update public.profiles set is_admin = true where username = 'SEU_APELIDO';
+  ```
+  O jogador não consegue alterar `is_admin` em si mesmo (permissão por coluna).
+
+## Notificações
+
+O mesmo cron (`/api/cron/reminders`) envia os lembretes e esvazia a `notification_outbox`, que os triggers do banco preenchem quando: um racha é cancelado ou muda de horário, alguém sai da lista de espera, surge racha novo na cidade (para quem ativou) ou uma foto é removida. Mensagens com mais de 6 h são descartadas.
+
+## Testes do banco
+
+`supabase/tests/database/rachas.test.sql` (pgTAP, 38 testes) cobre hype único, contadores protegidos, lista de espera e promoção, janela do "Cheguei", cancelamento, denúncias, bloqueio de `is_admin` e as RPCs públicas/admin. Com o Docker Desktop aberto:
+
+```bash
+npx supabase start
+npx supabase test db
+```
 
 ## Scripts
 
