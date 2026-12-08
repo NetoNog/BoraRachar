@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/vitest.mjs run",
     "icons": "node scripts/generate-icons.mjs",
     "vapid": "web-push generate-vapid-keys"
   },
