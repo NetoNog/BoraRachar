@@ -24,6 +24,9 @@ type PostgrestLikeError = { code?: string; message?: string } | null;
 /** Maps Postgres/PostgREST errors raised by our triggers to DomainErrors. */
 export function toDomainError(error: PostgrestLikeError, context: string): DomainError {
   const message = error?.message ?? "";
+  if (message.includes("favorites_limit")) {
+    return new DomainError("rate_limited", "Você já tem 20 quadras favoritas. Remova uma no Perfil para adicionar outra.");
+  }
   if (message.includes("rate_limited")) {
     return new DomainError("rate_limited", "Calma aí! Você atingiu o limite diário. Tente de novo amanhã.");
   }

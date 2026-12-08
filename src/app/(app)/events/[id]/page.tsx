@@ -4,7 +4,7 @@ import { ArrowLeft, Ban, CalendarDays, Clock, MapPin, Repeat, ScrollText, Users 
 import { requireUserId } from "@/services/auth.service";
 import { getEventDetail } from "@/services/events.service";
 import { uuidSchema } from "@/lib/validation";
-import { FORMAT_LABELS } from "@/lib/domain";
+import { FORMAT_LABELS, SKILL_LABELS } from "@/lib/domain";
 import { formatDuration, formatEventDate, hasEnded, isLive } from "@/lib/format";
 import { googleMapsUrl } from "@/lib/maps";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,6 +18,8 @@ import { DirectionsButton } from "@/components/events/directions-sheet";
 import { ReminderToggle } from "@/components/events/reminder-toggle";
 import { ShareButton } from "@/components/events/share-button";
 import { OrganizerActions } from "@/components/events/organizer-actions";
+import { FavoriteCourtButton } from "@/components/events/favorite-court-button";
+import { isFavoriteCourt } from "@/services/favorites.service";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -45,6 +47,7 @@ export default async function EventPage({ params }: Props) {
   const live = isLive(event.starts_at, event.ends_at);
   const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
   const isCreator = event.creator_id === userId;
+  const favoriteCourt = await isFavoriteCourt(userId, { ...event, name: event.location_name });
 
   return (
     <EventLiveProvider eventId={event.id} initialHypeCount={event.hype_count} initialCheckinCount={event.checkin_count}>
@@ -77,9 +80,14 @@ export default async function EventPage({ params }: Props) {
           <div className="mx-auto h-1.5 w-10 rounded-full bg-surface-3" aria-hidden />
 
           <header>
-            <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
-              {FORMAT_LABELS[event.game_format]}
-            </span>
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand">
+                {FORMAT_LABELS[event.game_format]}
+              </span>
+              <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold">
+                {event.skill_level ? `Nível ${SKILL_LABELS[event.skill_level].toLowerCase()}` : "Aberto a todos os níveis"}
+              </span>
+            </div>
             <h1 className={`mt-3 text-2xl leading-tight font-extrabold ${cancelled ? "text-muted line-through" : ""}`}>
               {event.title}
             </h1>
@@ -161,6 +169,9 @@ export default async function EventPage({ params }: Props) {
               <div className="min-w-0">
                 <p className="truncate font-bold">{event.location_name}</p>
                 <p className="mt-0.5 text-sm text-muted">{event.address}</p>
+                <div className="mt-2">
+                  <FavoriteCourtButton eventId={event.id} initialFavorite={favoriteCourt} />
+                </div>
               </div>
               <DirectionsButton destination={destination} label={`${event.location_name} — ${event.address}`} />
             </div>

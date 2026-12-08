@@ -8,12 +8,16 @@ import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/pwa/theme-toggle";
 import { NewEventAlertsToggle } from "@/components/pwa/new-event-alerts-toggle";
 import { getPlayerStats } from "@/services/events.service";
+import { listFavoriteCourts } from "@/services/favorites.service";
+import { computeBadges } from "@/lib/badges";
+import { BadgeGrid } from "@/components/profile/badge-grid";
+import { FavoriteCourtsList } from "@/components/profile/favorite-courts-list";
 
 export const metadata = { title: "Perfil" };
 
 export default async function ProfilePage() {
   const profile = (await getCurrentProfile())!;
-  const stats = await getPlayerStats(profile.id);
+  const [stats, favorites] = await Promise.all([getPlayerStats(profile.id), listFavoriteCourts(profile.id)]);
   const attendance = stats.finished > 0 ? Math.round((stats.arrived / stats.finished) * 100) : null;
 
   return (
@@ -47,6 +51,10 @@ export default async function ProfilePage() {
         {attendance !== null ? <span className="text-xl font-extrabold text-brand">{attendance}%</span> : null}
       </section>
 
+      <div className="mt-4">
+        <BadgeGrid badges={computeBadges(stats)} />
+      </div>
+
       <div className="mt-6 space-y-3">
         <Link href="/onboarding" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">
           <span className="grid size-10 place-items-center rounded-2xl bg-brand-soft text-brand">
@@ -57,6 +65,8 @@ export default async function ProfilePage() {
         </Link>
 
         <NewEventAlertsToggle initialEnabled={profile.notify_new_events} city={profile.city ?? "sua cidade"} />
+
+        <FavoriteCourtsList initial={favorites} />
 
         {profile.is_admin ? (
           <Link href="/admin/reports" className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4">

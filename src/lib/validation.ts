@@ -27,6 +27,11 @@ const eventFields = z.object({
   title: trimmed(3, 60, "Título"),
   rules: z.string().trim().max(1000, "Regras podem ter no máximo 1000 caracteres").optional().default(""),
   game_format: z.enum(["3x3", "4x4", "5x5", "21", "other"]),
+  /** Recommended level; empty = open to everyone. */
+  skill_level: z.preprocess(
+    (v) => (v === "" || v === undefined ? null : v),
+    z.enum(["casual", "intermediate", "competitive"]).nullable(),
+  ),
   starts_at: z.iso.datetime({ offset: true, message: "Data e horário inválidos" }),
   duration_minutes: z.coerce.number().int().min(15, "Mínimo de 15 min").max(720, "Máximo de 12h"),
   max_players: optionalNumber.pipe(

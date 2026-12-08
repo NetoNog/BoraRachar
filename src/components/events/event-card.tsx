@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarDays, Flame, MapPin } from "lucide-react";
 import type { FeedEvent } from "@/services/events.service";
-import { FORMAT_LABELS } from "@/lib/domain";
+import { FORMAT_LABELS, SKILL_LABELS } from "@/lib/domain";
 import { compactNumber, formatEventDate, isLive } from "@/lib/format";
 import { formatDistance } from "@/lib/ranking";
 import { AvatarStack } from "@/components/ui/avatar";
@@ -30,6 +30,7 @@ export function EventCard({ event, className }: { event: FeedEvent; className?: 
         <EventCover eventId={event.id} bannerUrl={event.banner_url} className="h-36 rounded-3xl" />
         <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-orange-600">
           {FORMAT_LABELS[event.game_format]}
+          {event.skill_level ? ` · ${SKILL_LABELS[event.skill_level]}` : ""}
         </span>
         {event.distanceKm !== null ? (
           <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">

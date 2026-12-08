@@ -6,6 +6,8 @@ import { Sheet } from "@/components/ui/sheet";
 import type { PlayerPreview } from "@/services/events.service";
 import { useEventLive } from "@/components/events/event-live-provider";
 import { ReportMediaButton } from "@/components/moderation/report-media-button";
+import { POSITION_LABELS, SKILL_LABELS } from "@/lib/domain";
+import { summarizePositions } from "@/lib/lineup";
 
 export function Attendees({
   players,
@@ -20,6 +22,7 @@ export function Attendees({
 }) {
   const [open, setOpen] = useState(false);
   const { checkinCount } = useEventLive();
+  const lineup = summarizePositions(players.map((p) => p.position));
 
   return (
     <div className="flex items-center justify-between">
@@ -36,12 +39,22 @@ export function Attendees({
       ) : null}
 
       <Sheet open={open} onClose={() => setOpen(false)} title={`Confirmados (${checkinCount})`}>
+        {lineup ? <p className="mb-3 rounded-2xl bg-brand-soft px-3 py-2 text-xs font-semibold text-brand">{lineup}</p> : null}
         <ul className="space-y-2">
           {players.map((p, i) => (
             <li key={p.user_id} className="flex items-center gap-3 rounded-2xl bg-surface-2 p-2.5">
               <span className="w-5 text-center text-xs font-bold text-muted">{i + 1}</span>
               <Avatar src={p.avatar_url} name={p.username} />
-              <span className="flex-1 truncate font-semibold">{p.username ?? "Jogador"}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{p.username ?? "Jogador"}</span>
+                {p.position || p.skill_level ? (
+                  <span className="block truncate text-xs text-muted">
+                    {[p.position ? POSITION_LABELS[p.position] : null, p.skill_level ? SKILL_LABELS[p.skill_level] : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                ) : null}
+              </span>
               {p.status === "arrived" ? (
                 <span className="rounded-full bg-green-500/15 px-2 py-0.5 text-[10px] font-bold text-green-500">Na quadra</span>
               ) : null}

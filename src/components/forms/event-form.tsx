@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { createEventAction, updateEventAction } from "@/app/actions/events";
 import type { EventRow } from "@/lib/database.types";
 import { MAX_REPEAT_WEEKS } from "@/lib/validation";
-import { FORMAT_LABELS, FORMATS } from "@/lib/domain";
+import { FORMAT_LABELS, FORMATS, SKILL_LABELS, SKILLS } from "@/lib/domain";
 import { googleMapsUrl, parseCoordinates, wazeUrl, type Coordinates } from "@/lib/maps";
 import type { PlaceSuggestion } from "@/lib/places";
 import { formatDuration } from "@/lib/format";
@@ -192,6 +192,17 @@ export function EventForm({
         columns={5}
         defaultValue={initial?.game_format ?? "5x5"}
         options={FORMATS.map((f) => ({ value: f, label: FORMAT_LABELS[f] }))}
+      />
+
+      <ChoiceGroup
+        name="skill_level"
+        label="Nível do racha"
+        columns={2}
+        defaultValue={initial?.skill_level ?? ""}
+        options={[
+          { value: "", label: "Aberto a todos" },
+          ...SKILLS.map((s) => ({ value: s, label: SKILL_LABELS[s] })),
+        ]}
       />
 
       <div className="grid grid-cols-2 gap-3">

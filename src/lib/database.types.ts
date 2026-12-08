@@ -71,6 +71,7 @@ export type Database = {
           ends_at: string;
           max_players: number | null;
           banner_url: string | null;
+          skill_level: SkillLevel | null;
           cancelled_at: string | null;
           series_id: string | null;
           hype_count: number;
@@ -92,6 +93,7 @@ export type Database = {
           duration_minutes?: number;
           max_players?: number | null;
           banner_url?: string | null;
+          skill_level?: SkillLevel | null;
           series_id?: string | null;
         };
         Update: {
@@ -106,6 +108,7 @@ export type Database = {
           duration_minutes?: number;
           max_players?: number | null;
           banner_url?: string | null;
+          skill_level?: SkillLevel | null;
           cancelled_at?: string | null;
         };
         Relationships: [
@@ -194,6 +197,28 @@ export type Database = {
         Update: { sent_at?: string | null };
         Relationships: [];
       };
+      favorite_courts: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          city: string;
+          state: string;
+          latitude: number | null;
+          longitude: number | null;
+          created_at: string;
+        };
+        Insert: {
+          user_id?: string;
+          name: string;
+          city: string;
+          state: string;
+          latitude?: number | null;
+          longitude?: number | null;
+        };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       event_reminders: {
         Row: {
           event_id: string;
@@ -249,6 +274,7 @@ export type Database = {
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type EventRow = Database["public"]["Tables"]["events"]["Row"];
+export type FavoriteCourt = Database["public"]["Tables"]["favorite_courts"]["Row"];
 
 export type PublicEvent = {
   id: string;
