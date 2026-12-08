@@ -3,7 +3,9 @@ import { createServerClient } from "@supabase/ssr";
 import type { Database } from "@/lib/database.types";
 import { publicEnv } from "@/lib/env";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/offline", "/r"];
+// "/api" routes authenticate themselves (cron Bearer secret, session check) and
+// must answer with status codes, not a redirect to the login page.
+const PUBLIC_PATHS = ["/login", "/auth", "/offline", "/r", "/api"];
 
 /** Refreshes the auth session cookie and gates private routes. */
 export async function updateSession(request: NextRequest) {
