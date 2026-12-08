@@ -76,6 +76,7 @@ export function toDomainError(error: PostgrestLikeError, context: string): Domai
   if (error?.code === "23514" || error?.code === "22P02") {
     return new DomainError("invalid_input", "Alguns dados estão inválidos.");
   }
-  console.error(`[${context}]`, error);
+  // PostgREST errors don't serialize well in the dev overlay: log the useful fields.
+  console.error(`[${context}]`, { code: error?.code, message: error?.message });
   return new DomainError("unexpected", "Algo deu errado. Tente novamente.");
 }

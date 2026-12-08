@@ -12,7 +12,7 @@ export type WallComment = {
   author: { username: string | null; avatar_url: string | null } | null;
 };
 
-export const COMMENT_SELECT = "id, event_id, user_id, body, created_at, author:profiles(username, avatar_url)" as const;
+export const COMMENT_SELECT = "id, event_id, user_id, body, created_at, author:profiles!event_comments_user_id_fkey(username, avatar_url)" as const;
 export const WALL_PAGE_SIZE = 50;
 
 /** Latest comments of a racha, oldest first (hidden ones are filtered by RLS). */
