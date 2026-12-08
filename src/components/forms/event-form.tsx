@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { Crosshair, Link2, MapPinned, Navigation, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { createEventAction, updateEventAction } from "@/app/actions/events";
@@ -34,6 +34,11 @@ function toLocalParts(iso: string): { date: string; time: string } {
   return { date: local.slice(0, 10), time: local.slice(11, 16) };
 }
 
+/** Google Maps link pinned on exact coordinates (also parsed back by parseCoordinates). */
+function pinnedLink(point: Coordinates): string {
+  return googleMapsUrl({ address: "", ...point });
+}
+
 function toIso(date: string, time: string): string {
   if (!date || !time) return "";
   const parsed = new Date(`${date}T${time}`);
@@ -63,12 +68,15 @@ export function EventForm({
   const [date, setDate] = useState(() => initialParts?.date ?? todayLocal());
   const [time, setTime] = useState(initialParts?.time ?? "19:00");
   const [rules, setRules] = useState(initial?.rules ?? "");
-  const [mapsLink, setMapsLink] = useState("");
-  const [coords, setCoords] = useState<Coordinates | null>(
+  const initialCoords =
     initial?.latitude != null && initial.longitude != null
       ? { latitude: initial.latitude, longitude: initial.longitude }
-      : null,
-  );
+      : null;
+  const [coords, setCoords] = useState<Coordinates | null>(initialCoords);
+  const [mapsLink, setMapsLink] = useState(initialCoords ? pinnedLink(initialCoords) : "");
+  const [geocoding, setGeocoding] = useState(false);
+  // True while the address text was typed by hand and not yet located on the map.
+  const addressEdited = useRef(false);
   const [locating, setLocating] = useState(false);
   const [locationName, setLocationName] = useState(initial?.location_name ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
@@ -88,11 +96,17 @@ export function EventForm({
     }
   }
 
+  /** Sets the route point and shows its link in the maps field. */
+  function pinLocation(point: Coordinates) {
+    setCoords(point);
+    setMapsLink(pinnedLink(point));
+  }
+
   function applyPlace(place: PlaceSuggestion) {
     setLocationName(place.name);
     setAddress(place.address);
-    setCoords({ latitude: place.latitude, longitude: place.longitude });
-    setMapsLink("");
+    addressEdited.current = false;
+    pinLocation({ latitude: place.latitude, longitude: place.longitude });
     if (place.city && area.city && place.city !== area.city) {
       toast.warning(`Esse local fica em ${place.city}. Confira a cidade do racha.`);
     }
@@ -106,10 +120,41 @@ export function EventForm({
       if (!response.ok) return;
       const { place } = (await response.json()) as { place: PlaceSuggestion | null };
       if (!place) return;
-      setAddress((current) => current || place.address);
+      setAddress((current) => {
+        if (current) return current;
+        addressEdited.current = false;
+        return place.address;
+      });
       if (place.kind === "place") setLocationName((current) => current || place.name);
     } catch {
       // Optional enrichment: the coordinates are already set.
+    }
+  }
+
+  /** Locates a hand-typed address on the map so the route link is filled automatically. */
+  async function locateAddress() {
+    const query = address.trim();
+    if (!addressEdited.current || query.length < 3) return;
+    addressEdited.current = false;
+    const params = new URLSearchParams({ q: query.slice(0, 120) });
+    if (area.city && area.state) {
+      params.set("city", area.city);
+      params.set("state", area.state);
+    }
+    setGeocoding(true);
+    try {
+      const response = await fetch(`/api/places?${params}`);
+      const body = (await response.json()) as { places?: PlaceSuggestion[] };
+      const match = response.ok ? body.places?.[0] : undefined;
+      if (match) {
+        pinLocation({ latitude: match.latitude, longitude: match.longitude });
+      } else {
+        toast.info("Não achamos esse endereço no mapa. Cole o link da quadra ou use sua localização.");
+      }
+    } catch {
+      toast.info("Não foi possível localizar o endereço agora. Cole o link da quadra ou use sua localização.");
+    } finally {
+      setGeocoding(false);
     }
   }
 
@@ -119,8 +164,7 @@ export function EventForm({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const point = { latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) };
-        setCoords(point);
-        setMapsLink("");
+        pinLocation(point);
         setLocating(false);
         toast.success("Localização da quadra capturada!");
         void fillFromPoint(point);
@@ -257,7 +301,11 @@ export function EventForm({
             id="address"
             name="address"
             value={address}
-            onChange={(e) => setAddress(e.target.value)}
+            onChange={(e) => {
+              setAddress(e.target.value);
+              addressEdited.current = true;
+            }}
+            onBlur={() => void locateAddress()}
             placeholder="Rua, número, bairro"
             maxLength={200}
             autoComplete="street-address"
@@ -269,7 +317,13 @@ export function EventForm({
           label="Link do Google Maps ou Waze"
           htmlFor="maps_link"
           error={errors?.latitude}
-          hint={coords ? undefined : "Opcional se você escolheu uma sugestão acima."}
+          hint={
+            geocoding
+              ? "Localizando o endereço no mapa…"
+              : coords
+                ? undefined
+                : "Preenchido sozinho ao escolher o local ou digitar o endereço. Se preferir, cole o link."
+          }
         >
           <div className="relative">
             <Link2 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />

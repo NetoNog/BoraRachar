@@ -37,3 +37,9 @@ describe("parseCoordinates", () => {
     expect(parseCoordinates(input)).toBeNull();
   });
 });
+
+describe("googleMapsUrl round trip", () => {
+  it("is parsed back to the same coordinates", () => {
+    expect(parseCoordinates(googleMapsUrl(withCoords))).toEqual({ latitude: -23.5503, longitude: -46.6339 });
+  });
+});
