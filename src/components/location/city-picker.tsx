@@ -94,6 +94,7 @@ export function CityPicker({
               setCity("");
               setQuery("");
               setFailedState(null);
+              onChange?.({ state: e.target.value, city: "" });
             }}
             required
           >

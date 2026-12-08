@@ -1,17 +1,19 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Crosshair, Link2, MapPinned, Repeat } from "lucide-react";
+import { Crosshair, Link2, MapPinned, Navigation, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { createEventAction, updateEventAction } from "@/app/actions/events";
 import type { EventRow } from "@/lib/database.types";
 import { MAX_REPEAT_WEEKS } from "@/lib/validation";
 import { FORMAT_LABELS, FORMATS } from "@/lib/domain";
-import { parseCoordinates, type Coordinates } from "@/lib/maps";
+import { googleMapsUrl, parseCoordinates, wazeUrl, type Coordinates } from "@/lib/maps";
+import type { PlaceSuggestion } from "@/lib/places";
 import { formatDuration } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { CityPicker } from "@/components/location/city-picker";
+import { PlaceSearch } from "@/components/location/place-search";
 import { ChoiceGroup } from "@/components/forms/choice-group";
 import { BannerUpload } from "@/components/forms/banner-upload";
 
@@ -68,6 +70,9 @@ export function EventForm({
       : null,
   );
   const [locating, setLocating] = useState(false);
+  const [locationName, setLocationName] = useState(initial?.location_name ?? "");
+  const [address, setAddress] = useState(initial?.address ?? "");
+  const [area, setArea] = useState({ city: initial?.city ?? defaultCity, state: initial?.state ?? defaultState });
 
   function addRule(rule: string) {
     setRules((current) => (current.includes(rule) ? current : current ? `${current}\n• ${rule}` : `• ${rule}`));
@@ -83,15 +88,42 @@ export function EventForm({
     }
   }
 
+  function applyPlace(place: PlaceSuggestion) {
+    setLocationName(place.name);
+    setAddress(place.address);
+    setCoords({ latitude: place.latitude, longitude: place.longitude });
+    setMapsLink("");
+    if (place.city && area.city && place.city !== area.city) {
+      toast.warning(`Esse local fica em ${place.city}. Confira a cidade do racha.`);
+    }
+  }
+
+  /** Fills empty name/address fields from the street at the GPS point. */
+  async function fillFromPoint(point: Coordinates) {
+    try {
+      const params = new URLSearchParams({ lat: String(point.latitude), lon: String(point.longitude) });
+      const response = await fetch(`/api/places?${params}`);
+      if (!response.ok) return;
+      const { place } = (await response.json()) as { place: PlaceSuggestion | null };
+      if (!place) return;
+      setAddress((current) => current || place.address);
+      if (place.kind === "place") setLocationName((current) => current || place.name);
+    } catch {
+      // Optional enrichment: the coordinates are already set.
+    }
+  }
+
   function useCurrentLocation() {
     if (!("geolocation" in navigator)) return toast.error("Seu navegador não suporta localização.");
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoords({ latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) });
+        const point = { latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) };
+        setCoords(point);
         setMapsLink("");
         setLocating(false);
         toast.success("Localização da quadra capturada!");
+        void fillFromPoint(point);
       },
       () => {
         setLocating(false);
@@ -205,16 +237,27 @@ export function EventForm({
             {initial.city}, {initial.state} <span className="text-xs">(a cidade não muda depois de criado)</span>
           </p>
         ) : (
-          <CityPicker defaultState={defaultState} defaultCity={defaultCity} errors={{ state: errors?.state, city: errors?.city }} />
+          <CityPicker
+            defaultState={defaultState}
+            defaultCity={defaultCity}
+            errors={{ state: errors?.state, city: errors?.city }}
+            onChange={setArea}
+          />
         )}
-        <Field label="Quadra / praça" htmlFor="location_name" error={errors?.location_name}>
-          <Input id="location_name" name="location_name" defaultValue={initial?.location_name} placeholder="Ex: Praça do Pôr do Sol" maxLength={80} required />
-        </Field>
+        <PlaceSearch
+          value={locationName}
+          onValueChange={setLocationName}
+          onPick={applyPlace}
+          city={area.city}
+          state={area.state}
+          error={errors?.location_name}
+        />
         <Field label="Endereço completo" htmlFor="address" error={errors?.address}>
           <Input
             id="address"
             name="address"
-            defaultValue={initial?.address}
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
             placeholder="Rua, número, bairro"
             maxLength={200}
             autoComplete="street-address"
@@ -226,7 +269,7 @@ export function EventForm({
           label="Link do Google Maps ou Waze"
           htmlFor="maps_link"
           error={errors?.latitude}
-          hint={coords ? `📍 ${coords.latitude}, ${coords.longitude} — rota exata no GPS` : "Opcional: deixa o “Como chegar” cravado na quadra."}
+          hint={coords ? undefined : "Opcional se você escolheu uma sugestão acima."}
         >
           <div className="relative">
             <Link2 className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted" />
@@ -240,6 +283,18 @@ export function EventForm({
             />
           </div>
         </Field>
+        {coords ? (
+          <div className="flex items-center gap-2 rounded-2xl bg-brand-soft p-3 text-sm">
+            <Navigation className="size-4 shrink-0 text-brand" />
+            <span className="min-w-0 flex-1 font-medium">Rota pronta para o “Como chegar”</span>
+            <a href={wazeUrl({ address, ...coords })} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">
+              Waze
+            </a>
+            <a href={googleMapsUrl({ address, ...coords })} target="_blank" rel="noreferrer" className="font-semibold text-brand underline">
+              Maps
+            </a>
+          </div>
+        ) : null}
         <Button type="button" variant="outline" size="sm" className="w-full" onClick={useCurrentLocation} loading={locating}>
           <Crosshair className="size-4" /> Estou na quadra: usar minha localização
         </Button>

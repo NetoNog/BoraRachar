@@ -3,7 +3,7 @@
 PWA mobile-first para organizar, divulgar e reunir jogadores para **rachas de basquete de rua** por cidade.
 
 - Feed de rachas da cidade do perfil, ranqueado por **Hype** (1 por jogador por racha)
-- Criação de racha com regras, formato, vagas e localização (link do Maps/Waze ou GPS do celular)
+- Criação de racha com regras, formato, vagas e localização: busca de quadras, praças e ruas (OpenStreetMap) que preenche nome, endereço e a rota do Waze/Maps; ou link colado / GPS do celular
 - Check-in ("Vou colar!") com lista pública de confirmados e limite de vagas atômico no banco
 - "Como chegar" com deep links para **Waze** e **Google Maps**
 - Lembretes por **Web Push** (15 min a 2 h antes) que abrem a rota direto ao tocar
@@ -107,6 +107,10 @@ Ao tocar na notificação abre a rota no Google Maps; no Android/desktop há tam
   update public.profiles set is_admin = true where username = 'SEU_APELIDO';
   ```
   O jogador não consegue alterar `is_admin` em si mesmo (permissão por coluna).
+
+## Busca de endereços
+
+O campo "Quadra / praça" sugere locais do **OpenStreetMap** via [Photon](https://photon.komoot.io) (sem chave, sem custo). As buscas passam por `/api/places` (exige sessão, valida a entrada com Zod, timeout de 4 s, cache) e priorizam a cidade escolhida. Ao escolher uma sugestão, o formulário preenche nome, endereço e coordenadas. Com "usar minha localização", o endereço vazio é preenchido pela rua mais próxima. Se o Photon estiver fora do ar, o organizador preenche à mão. O servidor público do Photon não tem garantia de disponibilidade; para volume alto, hospede uma instância própria.
 
 ## Notificações
 

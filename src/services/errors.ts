@@ -10,6 +10,7 @@ export class DomainError extends Error {
       | "media_blocked"
       | "rate_limited"
       | "forbidden"
+      | "places_unavailable"
       | "unexpected",
     message: string,
   ) {
