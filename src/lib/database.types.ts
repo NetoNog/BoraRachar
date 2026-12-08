@@ -219,6 +219,46 @@ export type Database = {
         Update: { [_ in never]: never };
         Relationships: [];
       };
+      event_comments: {
+        Row: {
+          id: string;
+          event_id: string;
+          user_id: string;
+          body: string;
+          created_at: string;
+          hidden_at: string | null;
+        };
+        Insert: { event_id: string; body: string; user_id?: string };
+        Update: { [_ in never]: never };
+        Relationships: [
+          {
+            foreignKeyName: "event_comments_event_id_fkey";
+            columns: ["event_id"];
+            isOneToOne: false;
+            referencedRelation: "events";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "event_comments_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      comment_reports: {
+        Row: { comment_id: string; reporter_id: string; reason: ReportReason; created_at: string };
+        Insert: { comment_id: string; reason: ReportReason; reporter_id?: string };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      follows: {
+        Row: { follower_id: string; followee_id: string; created_at: string };
+        Insert: { followee_id: string; follower_id?: string };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       event_reminders: {
         Row: {
           event_id: string;

@@ -37,7 +37,7 @@ async function photon(path: string, params: Record<string, string | number>): Pr
 }
 
 /** Center of the city, used to bias search results toward it (cached per server instance). */
-async function cityCenter(city: string, state: string): Promise<Coordinates | null> {
+export async function cityCenter(city: string, state: string): Promise<Coordinates | null> {
   const key = `${normalizeText(city)}|${state}`;
   if (cityCenterCache.has(key)) return cityCenterCache.get(key) ?? null;
   const results = await photon("/api/", { q: `${city}, ${state}, Brasil`, lang: "default", limit: 5, osm_tag: "place" });

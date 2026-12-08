@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Ban, CalendarDays, Clock, MapPin, Repeat, ScrollText, Users } from "lucide-react";
 import { requireUserId } from "@/services/auth.service";
 import { getEventDetail } from "@/services/events.service";
 import { uuidSchema } from "@/lib/validation";
 import { FORMAT_LABELS, SKILL_LABELS } from "@/lib/domain";
-import { formatDuration, formatEventDate, hasEnded, isLive } from "@/lib/format";
+import { formatDuration, formatEventDate, hasEnded, isLive, isWallClosed } from "@/lib/format";
 import { googleMapsUrl } from "@/lib/maps";
 import { Avatar } from "@/components/ui/avatar";
 import { EventCover } from "@/components/events/event-cover";
@@ -20,6 +21,11 @@ import { ShareButton } from "@/components/events/share-button";
 import { OrganizerActions } from "@/components/events/organizer-actions";
 import { FavoriteCourtButton } from "@/components/events/favorite-court-button";
 import { isFavoriteCourt } from "@/services/favorites.service";
+import { listComments } from "@/services/comments.service";
+import { publicEnv } from "@/lib/env";
+import { GameWeather } from "@/components/events/game-weather";
+import { EventWall } from "@/components/events/event-wall";
+import { AddToCalendar } from "@/components/events/add-to-calendar";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -47,7 +53,10 @@ export default async function EventPage({ params }: Props) {
   const live = isLive(event.starts_at, event.ends_at);
   const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
   const isCreator = event.creator_id === userId;
-  const favoriteCourt = await isFavoriteCourt(userId, { ...event, name: event.location_name });
+  const [favoriteCourt, comments] = await Promise.all([
+    isFavoriteCourt(userId, { ...event, name: event.location_name }),
+    listComments(event.id),
+  ]);
 
   return (
     <EventLiveProvider eventId={event.id} initialHypeCount={event.hype_count} initialCheckinCount={event.checkin_count}>
@@ -127,9 +136,17 @@ export default async function EventPage({ params }: Props) {
             </p>
           ) : null}
 
+          {!closed ? (
+            <Suspense fallback={null}>
+              <GameWeather {...event} />
+            </Suspense>
+          ) : null}
+
           {(event.viewerStatus === "going" || event.viewerStatus === "arrived") && !closed ? (
             <ReminderToggle eventId={event.id} initialLead={event.viewerReminderLead} />
           ) : null}
+
+          {!closed ? <AddToCalendar event={event} eventUrl={`${publicEnv.siteUrl()}/events/${event.id}`} /> : null}
 
           <section>
             <h2 className="mb-2 flex items-center gap-2 font-bold">
@@ -145,11 +162,13 @@ export default async function EventPage({ params }: Props) {
               <Users className="size-4 text-brand" /> Organizador
             </h2>
             <div className="flex items-center gap-3">
-              <Avatar src={event.creator?.avatar_url} name={event.creator?.username} className="size-12" />
-              <div className="flex-1">
-                <p className="font-bold">{event.creator?.username ?? "Jogador"}</p>
-                <p className="text-xs text-muted">Puxou esse racha</p>
-              </div>
+              <Link href={`/players/${event.creator_id}`} className="flex flex-1 items-center gap-3">
+                <Avatar src={event.creator?.avatar_url} name={event.creator?.username} className="size-12" />
+                <div className="flex-1">
+                  <p className="font-bold">{event.creator?.username ?? "Jogador"}</p>
+                  <p className="text-xs text-muted">{isCreator ? "Você puxou esse racha" : "Puxou esse racha · ver perfil"}</p>
+                </div>
+              </Link>
               {event.creator?.avatar_url && !isCreator ? (
                 <ReportMediaButton targetType="avatar" targetId={event.creator_id} mediaUrl={event.creator.avatar_url} variant="icon" />
               ) : null}
@@ -176,6 +195,13 @@ export default async function EventPage({ params }: Props) {
               <DirectionsButton destination={destination} label={`${event.location_name} — ${event.address}`} />
             </div>
           </section>
+          <EventWall
+            eventId={event.id}
+            viewerId={userId}
+            isOrganizer={isCreator}
+            closed={cancelled || isWallClosed(event.ends_at)}
+            initialComments={comments}
+          />
         </article>
 
         <CheckinBar

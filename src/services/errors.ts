@@ -27,6 +27,18 @@ export function toDomainError(error: PostgrestLikeError, context: string): Domai
   if (message.includes("favorites_limit")) {
     return new DomainError("rate_limited", "Você já tem 20 quadras favoritas. Remova uma no Perfil para adicionar outra.");
   }
+  if (message.includes("comment_rate_limited")) {
+    return new DomainError("rate_limited", "Muitos recados seguidos. Espere um pouco para mandar outro.");
+  }
+  if (message.includes("follows_limit")) {
+    return new DomainError("rate_limited", "Você já segue 500 jogadores. Deixe de seguir alguém para seguir outro.");
+  }
+  if (message.includes("own_comment")) {
+    return new DomainError("invalid_input", "Você não pode denunciar o seu próprio recado.");
+  }
+  if (message.includes("comment_not_found")) {
+    return new DomainError("not_found", "Esse recado já foi removido.");
+  }
   if (message.includes("rate_limited")) {
     return new DomainError("rate_limited", "Calma aí! Você atingiu o limite diário. Tente de novo amanhã.");
   }

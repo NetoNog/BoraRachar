@@ -4,25 +4,8 @@ import { useState, useTransition } from "react";
 import { Star } from "lucide-react";
 import { toast } from "sonner";
 import { toggleFavoriteCourtAction } from "@/app/actions/favorites";
-import { savePushSubscriptionAction } from "@/app/actions/notifications";
-import { detectPushSupport, subscribeToPush } from "@/lib/push-client";
+import { ensurePush } from "@/components/pwa/ensure-push";
 import { cn } from "@/lib/cn";
-
-/** Best effort: the favorite is saved even if the device can't receive push. */
-async function ensurePush(): Promise<boolean> {
-  const support = detectPushSupport();
-  if (support === "ios-needs-install") {
-    toast.info("No iPhone, adicione o PickUp à Tela de Início para receber o aviso.");
-    return false;
-  }
-  if (support !== "supported") return false;
-  try {
-    const saved = await savePushSubscriptionAction(await subscribeToPush());
-    return saved.ok;
-  } catch {
-    return false;
-  }
-}
 
 export function FavoriteCourtButton({ eventId, initialFavorite }: { eventId: string; initialFavorite: boolean }) {
   const [favorite, setFavorite] = useState(initialFavorite);

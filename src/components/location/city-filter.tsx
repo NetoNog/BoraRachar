@@ -8,7 +8,20 @@ import { Button } from "@/components/ui/button";
 import { CityPicker } from "@/components/location/city-picker";
 
 /** Header location switcher: browse another city without changing the profile. */
-export function CityFilter({ city, state, homeCity, homeState }: { city: string; state: string; homeCity: string; homeState: string }) {
+export function CityFilter({
+  city,
+  state,
+  homeCity,
+  homeState,
+  basePath = "/",
+}: {
+  city: string;
+  state: string;
+  homeCity: string;
+  homeState: string;
+  /** Page that receives the ?city=&state= filter (feed or map). */
+  basePath?: "/" | "/map";
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState<{ state: string; city: string } | null>(null);
@@ -17,10 +30,10 @@ export function CityFilter({ city, state, homeCity, homeState }: { city: string;
   function apply(target: { state: string; city: string } | null) {
     setOpen(false);
     if (!target || (target.city === homeCity && target.state === homeState)) {
-      router.push("/");
+      router.push(basePath);
       return;
     }
-    router.push(`/?city=${encodeURIComponent(target.city)}&state=${target.state}`);
+    router.push(`${basePath}?city=${encodeURIComponent(target.city)}&state=${target.state}`);
   }
 
   return (

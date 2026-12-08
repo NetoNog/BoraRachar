@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, Home, Plus, User } from "lucide-react";
+import { CalendarCheck, Home, Map as MapIcon, Plus, User } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/cn";
 
 const ITEMS = [
   { href: "/", label: "Início", icon: Home },
-  { href: "/my-games", label: "Meus rachas", icon: CalendarCheck },
+  { href: "/map", label: "Mapa", icon: MapIcon },
+  { href: "/my-games", label: "Rachas", icon: CalendarCheck },
   { href: "/profile", label: "Perfil", icon: User },
 ] as const;
 
@@ -23,7 +24,7 @@ export function BottomNav() {
       aria-label="Navegação principal"
       className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-line bg-nav pb-safe backdrop-blur-xl"
     >
-      <div className="grid h-16 grid-cols-4 items-center px-2">
+      <div className="grid h-16 grid-cols-5 items-center px-2">
         {ITEMS.slice(0, 2).map((item) => (
           <NavItem key={item.href} {...item} active={isActive(item.href)} />
         ))}

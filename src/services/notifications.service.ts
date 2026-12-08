@@ -6,6 +6,8 @@ import { sendPush, type PushPayload, type PushTarget } from "@/lib/push";
 import { publicEnv } from "@/lib/env";
 import type { ReminderLead } from "@/lib/domain";
 import { DomainError, toDomainError } from "@/services/errors";
+import { getGameForecast } from "@/services/weather.service";
+import { RAIN_ALERT_PERCENT } from "@/lib/weather";
 
 export async function saveSubscription(
   userId: string,
@@ -51,6 +53,9 @@ type ClaimedReminder = {
   events: {
     title: string;
     starts_at: string;
+    ends_at: string;
+    city: string;
+    state: string;
     location_name: string;
     address: string;
     latitude: number | null;
@@ -118,21 +123,34 @@ export async function dispatchDueReminders(now: Date = new Date()) {
     .update({ sent_at: now.toISOString() })
     .is("sent_at", null)
     .lte("remind_at", now.toISOString())
-    .select("event_id, user_id, lead_minutes, events(title, starts_at, location_name, address, latitude, longitude)")
+    .select("event_id, user_id, lead_minutes, events(title, starts_at, ends_at, city, state, location_name, address, latitude, longitude)")
     .overrideTypes<ClaimedReminder[], { merge: false }>();
   if (error) throw toDomainError(error, "dispatchDueReminders.claim");
 
   const siteUrl = publicEnv.siteUrl();
-  const messages: Message[] = claimed
-    .filter((r) => r.events !== null && new Date(r.events.starts_at).getTime() > now.getTime() - STALE_AFTER_START_MS)
+  const due = claimed.filter(
+    (r) => r.events !== null && new Date(r.events.starts_at).getTime() > now.getTime() - STALE_AFTER_START_MS,
+  );
+
+  // One forecast per racha (many players share it); a failure only drops the rain note.
+  const rainByEvent = new Map<string, number | null>();
+  await Promise.all(
+    [...new Map(due.map((r) => [r.event_id, r.events!])).entries()].map(async ([eventId, event]) => {
+      rainByEvent.set(eventId, (await getGameForecast(event, now))?.rainChance ?? null);
+    }),
+  );
+
+  const messages: Message[] = due
     .map((reminder) => {
       const event = reminder.events!;
       const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
+      const rain = rainByEvent.get(reminder.event_id) ?? null;
+      const rainNote = rain !== null && rain >= RAIN_ALERT_PERCENT ? ` 🌧️ ${rain}% de chance de chuva.` : "";
       return {
         userId: reminder.user_id,
         payload: {
           title: `🏀 ${event.title} começa às ${formatTime(event.starts_at)}`,
-          body: `${event.location_name} — toque para traçar a rota.`,
+          body: `${event.location_name} — toque para traçar a rota.${rainNote}`,
           tag: `reminder-${reminder.event_id}`,
           url: `${siteUrl}/events/${reminder.event_id}`,
           wazeUrl: wazeUrl(destination),

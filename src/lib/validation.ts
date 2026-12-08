@@ -107,3 +107,19 @@ export const mediaReportSchema = z.object({
   details: z.string().trim().max(300, "Máximo de 300 caracteres").optional().transform((v) => v || null),
 });
 export type MediaReportInput = z.infer<typeof mediaReportSchema>;
+
+export const COMMENT_MAX_LENGTH = 280;
+
+export const commentSchema = z.object({
+  event_id: z.uuid("Evento inválido"),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Escreva um recado")
+    .max(COMMENT_MAX_LENGTH, `Máximo de ${COMMENT_MAX_LENGTH} caracteres`),
+});
+
+export const commentReportSchema = z.object({
+  comment_id: z.uuid(),
+  reason: z.enum(["offensive", "nudity", "violence", "hate", "other"]),
+});

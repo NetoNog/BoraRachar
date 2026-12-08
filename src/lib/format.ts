@@ -60,3 +60,26 @@ export function initials(name: string | null | undefined): string {
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+const shortDateFormatter = new Intl.DateTimeFormat("pt-BR", {
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: TIME_ZONE,
+});
+
+/** "agora", "há 5 min", "19:40" (today) or "08/12 19:40". `nowMs` 0 (SSR) shows the absolute time. */
+export function formatCommentTime(iso: string, nowMs: number): string {
+  const date = new Date(iso);
+  const diffMin = Math.floor((nowMs - date.getTime()) / 60_000);
+  if (nowMs > 0 && diffMin < 1) return "agora";
+  if (nowMs > 0 && diffMin < 60) return `há ${diffMin} min`;
+  if (nowMs > 0 && dayKey(date) === dayKey(new Date(nowMs))) return timeFormatter.format(date);
+  return shortDateFormatter.format(date).replace(",", "");
+}
+
+/** The wall stays open until 24h after the game ends. */
+export function isWallClosed(endsAt: string, now: Date = new Date()): boolean {
+  return new Date(endsAt).getTime() < now.getTime() - 24 * 60 * 60 * 1000;
+}
