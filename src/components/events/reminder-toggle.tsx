@@ -21,7 +21,7 @@ export function ReminderToggle({ eventId, initialLead }: { eventId: string; init
       if (next !== null) {
         const support = detectPushSupport();
         if (support === "ios-needs-install") {
-          toast.info("No iPhone, adicione o PickUp à Tela de Início para receber lembretes.");
+          toast.info("No iPhone, adicione o Bora Rachar à Tela de Início para receber lembretes.");
           return;
         }
         if (support !== "supported") {

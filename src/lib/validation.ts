@@ -43,6 +43,11 @@ const eventFields = z.object({
   banner_consent: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()).optional().default(false),
   latitude: optionalNumber.pipe(z.number().min(-90).max(90).nullable()),
   longitude: optionalNumber.pipe(z.number().min(-180).max(180).nullable()),
+  /** Checkbox "Racha privado": present = private, absent = public. */
+  visibility: z.preprocess(
+    (v) => (v === "private" || v === "on" ? "private" : "public"),
+    z.enum(["public", "private"]),
+  ),
 });
 
 type EventFields = z.infer<typeof eventFields>;
@@ -123,3 +128,16 @@ export const commentReportSchema = z.object({
   comment_id: z.uuid(),
   reason: z.enum(["offensive", "nudity", "violence", "hate", "other"]),
 });
+
+/** Trims and lowercases before validating: mobile keyboards often append a space to suggested e-mails. */
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email("E-mail inválido"));
+
+export const passwordResetRequestSchema = z.object({ email: emailSchema });
+
+/** Same bounds as sign-up: 8 minimum, 72 is the bcrypt input limit used by Supabase Auth. */
+export const newPasswordSchema = z
+  .object({
+    password: z.string().min(8, "A senha precisa ter pelo menos 8 caracteres").max(72, "A senha pode ter no máximo 72 caracteres"),
+    confirm: z.string(),
+  })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "As senhas não conferem" });

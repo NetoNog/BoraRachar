@@ -48,3 +48,6 @@ export const REPORT_REASONS = Object.keys(REPORT_REASON_LABELS) as ReportReason[
 
 /** Distinct reports that take a photo down (mirrors public.is_media_blocked). */
 export const REPORT_THRESHOLD = 3;
+
+/** Word the player types to confirm deleting their account. */
+export const DELETE_CONFIRMATION = "EXCLUIR";

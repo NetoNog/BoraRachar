@@ -3,9 +3,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "PickUp — Rachas de basquete",
-    short_name: "PickUp",
-    description: "Encontre, crie e dê hype nos rachas de basquete da sua cidade.",
+    name: "Bora Rachar — Chamou, fechou, jogou.",
+    short_name: "Bora Rachar",
+    description: "Chamou, fechou, jogou. Encontre, crie e dê hype nos rachas de basquete da sua cidade.",
     start_url: "/?source=pwa",
     scope: "/",
     display: "standalone",

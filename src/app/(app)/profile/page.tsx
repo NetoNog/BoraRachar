@@ -8,18 +8,23 @@ import { InstallButton } from "@/components/pwa/install-button";
 import { ThemeToggle } from "@/components/pwa/theme-toggle";
 import { NewEventAlertsToggle } from "@/components/pwa/new-event-alerts-toggle";
 import { listFavoriteCourts } from "@/services/favorites.service";
-import { getPlayerProgress } from "@/services/progress.service";
+import { getPlayerProgress, getReliability } from "@/services/progress.service";
 import { computeAchievements } from "@/lib/achievements";
 import { AchievementGrid } from "@/components/profile/achievement-grid";
 import { LevelCard } from "@/components/profile/level-card";
 import { ProgressCelebration } from "@/components/profile/progress-celebration";
 import { FavoriteCourtsList } from "@/components/profile/favorite-courts-list";
+import { ReliabilityCard } from "@/components/profile/reliability-card";
 
 export const metadata = { title: "Perfil" };
 
 export default async function ProfilePage() {
   const profile = (await getCurrentProfile())!;
-  const [stats, favorites] = await Promise.all([getPlayerProgress(profile.id), listFavoriteCourts(profile.id)]);
+  const [stats, favorites, reliability] = await Promise.all([
+    getPlayerProgress(profile.id),
+    listFavoriteCourts(profile.id),
+    getReliability(profile.id),
+  ]);
   const achievements = computeAchievements(stats);
   const attendance = stats.finished > 0 ? Math.round((stats.arrived / stats.finished) * 100) : null;
 
@@ -53,6 +58,7 @@ export default async function ProfilePage() {
         </div>
         {attendance !== null ? <span className="text-xl font-extrabold text-brand">{attendance}%</span> : null}
       </section>
+      <ReliabilityCard reliability={reliability} className="mt-3" />
 
       <div className="mt-4 space-y-4">
         <LevelCard xp={profile.xp} currentStreak={stats.currentStreak} showRules />

@@ -40,7 +40,7 @@ export async function getGameForecast(target: ForecastTarget, now: Date = new Da
     url.searchParams.set("end_hour", toUtcHour(endsAt));
 
     const response = await fetch(url, {
-      headers: { "User-Agent": "PickUp-PWA/1.0" },
+      headers: { "User-Agent": "BoraRachar-PWA/1.0" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       next: { revalidate: 1800 },
     });

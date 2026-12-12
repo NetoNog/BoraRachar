@@ -11,7 +11,7 @@ import { detectPushSupport, subscribeToPush } from "@/lib/push-client";
 export async function ensurePush(): Promise<boolean> {
   const support = detectPushSupport();
   if (support === "ios-needs-install") {
-    toast.info("No iPhone, adicione o PickUp à Tela de Início para receber avisos.");
+    toast.info("No iPhone, adicione o Bora Rachar à Tela de Início para receber avisos.");
     return false;
   }
   if (support !== "supported") return false;

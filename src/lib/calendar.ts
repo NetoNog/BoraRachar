@@ -63,7 +63,7 @@ export function buildIcs(event: CalendarEvent, url: string, now: Date = new Date
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//PickUp//Rachas//PT-BR",
+    "PRODID:-//Bora Rachar//Rachas//PT-BR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

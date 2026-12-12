@@ -11,6 +11,7 @@ import { SectionHeader } from "@/components/ui/section-header";
 import { cn } from "@/lib/cn";
 import { parseLatLng } from "@/lib/ranking";
 import { NearMeToggle } from "@/components/location/near-me-toggle";
+import { Logo } from "@/components/brand/logo";
 
 type SearchParams = { city?: string; state?: string; format?: string; q?: string; near?: string };
 
@@ -56,7 +57,12 @@ export default async function FeedPage({ searchParams }: { searchParams: Promise
   return (
     <main className="pt-[calc(env(safe-area-inset-top)+16px)] pb-28">
       <header className="flex items-center justify-between px-5">
-        <CityFilter city={city} state={state} homeCity={profile.city} homeState={profile.state} />
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link href="/" aria-label="Bora Rachar — início" className="shrink-0">
+            <Logo variant="wordmark" height={42} decorative priority />
+          </Link>
+          <CityFilter city={city} state={state} homeCity={profile.city} homeState={profile.state} />
+        </div>
         <div className="flex gap-2">
         <Link
           href="/ranking"

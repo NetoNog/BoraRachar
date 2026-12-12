@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Ban, CalendarDays, Clock, MapPin, Repeat, ScrollText, Users } from "lucide-react";
+import { ArrowLeft, Ban, CalendarDays, CircleCheck, CircleX, Clock, Lock, MapPin, Repeat, ScrollText, Users } from "lucide-react";
 import { requireUserId } from "@/services/auth.service";
 import { getEventDetail } from "@/services/events.service";
 import { uuidSchema } from "@/lib/validation";
 import { FORMAT_LABELS, SKILL_LABELS } from "@/lib/domain";
-import { formatDuration, formatEventDate, hasEnded, isLive, isWallClosed } from "@/lib/format";
+import { formatDuration, formatEventDate, hasEnded, hasStarted, isLive, isWallClosed } from "@/lib/format";
 import { googleMapsUrl } from "@/lib/maps";
 import { Avatar } from "@/components/ui/avatar";
 import { EventCover } from "@/components/events/event-cover";
@@ -26,6 +26,7 @@ import { publicEnv } from "@/lib/env";
 import { GameWeather } from "@/components/events/game-weather";
 import { EventWall } from "@/components/events/event-wall";
 import { AddToCalendar } from "@/components/events/add-to-calendar";
+import { AttendancePanel } from "@/components/events/attendance-panel";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -53,6 +54,9 @@ export default async function EventPage({ params }: Props) {
   const live = isLive(event.starts_at, event.ends_at);
   const destination = { address: event.address, latitude: event.latitude, longitude: event.longitude };
   const isCreator = event.creator_id === userId;
+  const isPrivate = event.visibility === "private";
+  const started = hasStarted(event.starts_at);
+  const viewerMark = isCreator ? undefined : event.attendance[userId];
   const [favoriteCourt, comments] = await Promise.all([
     isFavoriteCourt(userId, { ...event, name: event.location_name }),
     listComments(event.id),
@@ -96,6 +100,11 @@ export default async function EventPage({ params }: Props) {
               <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-bold">
                 {event.skill_level ? `Nível ${SKILL_LABELS[event.skill_level].toLowerCase()}` : "Aberto a todos os níveis"}
               </span>
+              {isPrivate ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 text-xs font-bold">
+                  <Lock className="size-3.5 text-brand" /> Privado
+                </span>
+              ) : null}
             </div>
             <h1 className={`mt-3 text-2xl leading-tight font-extrabold ${cancelled ? "text-muted line-through" : ""}`}>
               {event.title}
@@ -124,7 +133,38 @@ export default async function EventPage({ params }: Props) {
             </p>
           ) : null}
 
+          {isPrivate && !closed ? (
+            <p className="-mt-2 flex items-start gap-2 rounded-3xl bg-surface-2 p-4 text-sm text-muted">
+              <Lock className="mt-0.5 size-4 shrink-0 text-brand" />
+              {isCreator
+                ? "Racha privado: não aparece no feed nem no mapa. Compartilhe o link com a turma para chamar a galera."
+                : "Racha privado: só quem recebeu o link vê esse jogo."}
+            </p>
+          ) : null}
+
           {isCreator && !closed ? <OrganizerActions eventId={event.id} inSeries={event.series_id !== null} /> : null}
+
+          {isCreator && !cancelled && started ? (
+            <AttendancePanel
+              eventId={event.id}
+              players={event.attendees.filter((p) => p.user_id !== userId)}
+              initialMarks={event.attendance}
+              startsAt={event.starts_at}
+              endsAt={event.ends_at}
+            />
+          ) : null}
+
+          {viewerMark === false ? (
+            <p role="status" className="flex items-start gap-2 rounded-3xl bg-red-500/10 p-4 text-sm font-medium text-red-500">
+              <CircleX className="mt-0.5 size-4 shrink-0" />
+              O organizador marcou que você furou esse racha. Se foi engano, chama ele no mural.
+            </p>
+          ) : viewerMark === true ? (
+            <p role="status" className="flex items-start gap-2 rounded-3xl bg-green-500/10 p-4 text-sm font-medium text-green-600">
+              <CircleCheck className="mt-0.5 size-4 shrink-0" />
+              O organizador confirmou sua presença nesse racha.
+            </p>
+          ) : null}
 
           <Attendees players={event.attendees} maxPlayers={event.max_players} creatorId={event.creator_id} viewerId={userId} />
 
@@ -210,6 +250,7 @@ export default async function EventPage({ params }: Props) {
           initialWaitlistPosition={event.viewerWaitlistPosition}
           maxPlayers={event.max_players}
           isCreator={isCreator}
+          started={started}
           closedLabel={cancelled ? "Racha cancelado" : ended ? "Racha encerrado" : null}
           startsAt={event.starts_at}
           endsAt={event.ends_at}

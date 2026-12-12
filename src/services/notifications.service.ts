@@ -198,3 +198,20 @@ export async function dispatchOutbox(now: Date = new Date()) {
 
   return { claimed: claimed.length, ...(await fanOut(admin, messages)) };
 }
+
+/**
+ * Time-based jobs run by the cron before the outbox is drained: closes last
+ * month's season (once) and queues Saturday "don't lose your streak" pushes.
+ * Both are idempotent in the database.
+ */
+export async function runScheduledJobs(now: Date = new Date()) {
+  const admin = getSupabaseAdminClient();
+  const at = now.toISOString();
+  const [seasons, streaks] = await Promise.all([
+    admin.rpc("close_seasons", { p_now: at }),
+    admin.rpc("enqueue_streak_reminders", { p_now: at }),
+  ]);
+  if (seasons.error) throw toDomainError(seasons.error, "runScheduledJobs.seasons");
+  if (streaks.error) throw toDomainError(streaks.error, "runScheduledJobs.streaks");
+  return { seasonTrophies: seasons.data, streakReminders: streaks.data };
+}

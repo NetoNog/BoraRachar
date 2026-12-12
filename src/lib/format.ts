@@ -36,6 +36,10 @@ export function isLive(startsAt: string, endsAt: string, now: Date = new Date())
   return new Date(startsAt).getTime() <= t && t < new Date(endsAt).getTime();
 }
 
+export function hasStarted(startsAt: string, now: Date = new Date()): boolean {
+  return new Date(startsAt).getTime() <= now.getTime();
+}
+
 export function hasEnded(endsAt: string, now: Date = new Date()): boolean {
   return new Date(endsAt).getTime() <= now.getTime();
 }

@@ -11,6 +11,7 @@ import {
   createEvent,
   hypeEvent,
   markArrived,
+  markAttendance,
   setCheckin,
   updateEvent,
   type CheckinResult,
@@ -108,14 +109,52 @@ export async function setCheckinAction(eventId: string, join: boolean): Promise<
   }
 }
 
-export async function markArrivedAction(eventId: string): Promise<ActionResult<CheckinResult>> {
+const positionSchema = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy: z.number().nonnegative().nullable(),
+  })
+  .nullable();
+
+export async function markArrivedAction(
+  eventId: string,
+  position: { latitude: number; longitude: number; accuracy: number | null } | null,
+): Promise<ActionResult<CheckinResult & { verified: boolean }>> {
   const id = uuidSchema.safeParse(eventId);
   if (!id.success) return fromZodError(id.error);
+  const parsedPosition = positionSchema.safeParse(position);
+  if (!parsedPosition.success) return fromZodError(parsedPosition.error);
   try {
-    const result = await markArrived(await requireUserId(), id.data);
+    const result = await markArrived(await requireUserId(), id.data, parsedPosition.data);
     // Layout too: the level-up celebration lives in the app shell.
     revalidatePath("/", "layout");
     return { ok: true, data: result };
+  } catch (error) {
+    return fromUnknownError(error);
+  }
+}
+
+const attendanceSchema = z.object({
+  eventId: uuidSchema,
+  playerId: z.uuid("Jogador inválido"),
+  present: z.boolean().nullable(),
+});
+
+/** Organizer marks a player as "veio" (true), "furou" (false) or clears the mark (null). */
+export async function markAttendanceAction(
+  eventId: string,
+  playerId: string,
+  present: boolean | null,
+): Promise<ActionResult> {
+  const parsed = attendanceSchema.safeParse({ eventId, playerId, present });
+  if (!parsed.success) return fromZodError(parsed.error);
+  try {
+    await requireUserId();
+    await markAttendance(parsed.data.eventId, parsed.data.playerId, parsed.data.present);
+    revalidatePath(`/events/${parsed.data.eventId}`);
+    revalidatePath(`/players/${parsed.data.playerId}`);
+    return { ok: true, data: undefined };
   } catch (error) {
     return fromUnknownError(error);
   }

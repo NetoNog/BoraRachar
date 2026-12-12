@@ -9,6 +9,7 @@ export type GameFormat = "3x3" | "4x4" | "5x5" | "21" | "other";
 export type CheckinStatus = "going" | "arrived" | "waitlisted";
 export type MediaTarget = "event_banner" | "avatar";
 export type ReportReason = "offensive" | "nudity" | "violence" | "hate" | "other";
+export type EventVisibility = "public" | "private";
 
 export type Database = {
   public: {
@@ -27,6 +28,10 @@ export type Database = {
           notify_new_events: boolean;
           is_admin: boolean;
           xp: number;
+          hide_from_ranking: boolean;
+          hide_follows: boolean;
+          invite_code: string;
+          referred_by: string | null;
           created_at: string;
           updated_at: string;
         };
@@ -51,6 +56,8 @@ export type Database = {
           onboarding_completed?: boolean;
           tour_completed?: boolean;
           notify_new_events?: boolean;
+          hide_from_ranking?: boolean;
+          hide_follows?: boolean;
         };
         Relationships: [];
       };
@@ -75,6 +82,7 @@ export type Database = {
           skill_level: SkillLevel | null;
           cancelled_at: string | null;
           series_id: string | null;
+          visibility: EventVisibility;
           hype_count: number;
           checkin_count: number;
           created_at: string;
@@ -96,6 +104,7 @@ export type Database = {
           banner_url?: string | null;
           skill_level?: SkillLevel | null;
           series_id?: string | null;
+          visibility?: EventVisibility;
         };
         Update: {
           title?: string;
@@ -111,6 +120,7 @@ export type Database = {
           banner_url?: string | null;
           skill_level?: SkillLevel | null;
           cancelled_at?: string | null;
+          visibility?: EventVisibility;
         };
         Relationships: [
           {
@@ -144,7 +154,7 @@ export type Database = {
         ];
       };
       event_checkins: {
-        Row: { event_id: string; user_id: string; status: CheckinStatus; created_at: string };
+        Row: { event_id: string; user_id: string; status: CheckinStatus; verified_arrival: boolean; created_at: string };
         Insert: { event_id: string; user_id: string; status?: CheckinStatus };
         Update: { status?: CheckinStatus };
         Relationships: [
@@ -220,6 +230,20 @@ export type Database = {
         Update: { [_ in never]: never };
         Relationships: [];
       };
+      season_awards: {
+        Row: {
+          user_id: string;
+          season: string;
+          city: string;
+          state: string;
+          place: number;
+          xp: number;
+          created_at: string;
+        };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       xp_events: {
         Row: { id: number; user_id: string; kind: string; ref: string; points: number; created_at: string };
         Insert: { [_ in never]: never };
@@ -266,6 +290,18 @@ export type Database = {
         Update: { [_ in never]: never };
         Relationships: [];
       };
+      event_attendance: {
+        Row: { event_id: string; user_id: string; present: boolean; marked_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
+      event_access: {
+        Row: { event_id: string; user_id: string; granted_at: string };
+        Insert: { [_ in never]: never };
+        Update: { [_ in never]: never };
+        Relationships: [];
+      };
       event_reminders: {
         Row: {
           event_id: string;
@@ -302,6 +338,46 @@ export type Database = {
         Args: Record<string, never>;
         Returns: ReportedMedia[];
       };
+      mark_arrival: {
+        Args: { p_event: string; p_latitude?: number | null; p_longitude?: number | null; p_accuracy?: number | null };
+        Returns: boolean;
+      };
+      mark_attendance: {
+        Args: { p_event: string; p_user: string; p_present: boolean | null };
+        Returns: undefined;
+      };
+      player_reliability: {
+        Args: { p_user: string };
+        Returns: { counted: number; no_shows: number }[];
+      };
+      grant_event_access: {
+        Args: { p_event: string };
+        Returns: boolean;
+      };
+      can_view_event: {
+        Args: { p_event: string };
+        Returns: boolean;
+      };
+      delete_my_account: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
+      claim_referral: {
+        Args: { p_code: string };
+        Returns: boolean;
+      };
+      mission_progress: {
+        Args: { p_user: string; p_at?: string };
+        Returns: { mission: string; label: string; progress: number; target: number; reward: number }[];
+      };
+      close_seasons: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
+      enqueue_streak_reminders: {
+        Args: { p_now?: string };
+        Returns: number;
+      };
       city_leaderboard: {
         Args: { p_city: string; p_state: string; p_since: string; p_limit?: number };
         Returns: {
@@ -325,6 +401,7 @@ export type Database = {
       checkin_status: CheckinStatus;
       media_target: MediaTarget;
       report_reason: ReportReason;
+      event_visibility: EventVisibility;
     };
     CompositeTypes: { [_ in never]: never };
   };
@@ -352,6 +429,7 @@ export type PublicEvent = {
   checkin_count: number;
   cancelled_at: string | null;
   creator_username: string | null;
+  visibility: EventVisibility;
 };
 
 export type ReportedMedia = {

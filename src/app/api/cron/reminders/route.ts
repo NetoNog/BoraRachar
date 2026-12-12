@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { dispatchDueReminders, dispatchOutbox } from "@/services/notifications.service";
+import { dispatchDueReminders, dispatchOutbox, runScheduledJobs } from "@/services/notifications.service";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +18,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
+    // Scheduled jobs first: the pushes they queue go out in this same run.
+    const jobs = await runScheduledJobs();
     const [reminders, outbox] = await Promise.all([dispatchDueReminders(), dispatchOutbox()]);
-    return NextResponse.json({ reminders, outbox });
+    return NextResponse.json({ jobs, reminders, outbox });
   } catch (error) {
     console.error("[cron/reminders]", error);
     return NextResponse.json({ error: "dispatch_failed" }, { status: 500 });

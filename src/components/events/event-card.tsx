@@ -31,6 +31,7 @@ export function EventCard({ event, className }: { event: FeedEvent; className?: 
         <span className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-orange-600">
           {FORMAT_LABELS[event.game_format]}
           {event.skill_level ? ` · ${SKILL_LABELS[event.skill_level]}` : ""}
+          {event.visibility === "private" ? " · 🔒 Privado" : ""}
         </span>
         {event.distanceKm !== null ? (
           <span className="absolute right-3 bottom-3 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur">

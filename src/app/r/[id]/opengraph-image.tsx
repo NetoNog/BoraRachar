@@ -4,7 +4,7 @@ import { uuidSchema } from "@/lib/validation";
 import { FORMAT_LABELS } from "@/lib/domain";
 import { formatEventDate } from "@/lib/format";
 
-export const alt = "Racha no PickUp";
+export const alt = "Racha no Bora Rachar";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -16,7 +16,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ id:
 
   const title = event?.title ?? "Racha de basquete";
   const subtitle = event ? `${formatEventDate(event.starts_at)} · ${event.location_name}` : "Encontre rachas na sua cidade";
-  const badge = event ? FORMAT_LABELS[event.game_format] : "PickUp";
+  const badge = event ? FORMAT_LABELS[event.game_format] : "Bora Rachar";
 
   return new ImageResponse(
     (
@@ -61,7 +61,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ id:
             </div>
           ) : null}
         </div>
-        <div style={{ position: "absolute", top: 48, right: 64, color: "#fff", fontSize: 40, fontWeight: 800 }}>🏀 PickUp</div>
+        <div style={{ position: "absolute", top: 48, right: 64, color: "#fff", fontSize: 40, fontWeight: 800 }}>🏀 Bora Rachar</div>
       </div>
     ),
     size,

@@ -12,7 +12,7 @@ import { DomainError } from "@/services/errors";
 const PHOTON_URL = "https://photon.komoot.io";
 const TIMEOUT_MS = 4_000;
 // Generic client name: no user or project details are sent to the public server.
-const HEADERS = { "User-Agent": "PickUp-PWA/1.0", Accept: "application/json" };
+const HEADERS = { "User-Agent": "BoraRachar-PWA/1.0", Accept: "application/json" };
 
 const cityCenterCache = new Map<string, Coordinates | null>();
 

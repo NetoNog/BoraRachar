@@ -30,12 +30,13 @@ const empty = {
   courts: 0,
   followers: 0,
   comments: 0,
+  referrals: 0,
 };
 
 describe("achievements", () => {
   it("starts locked", () => {
     expect(computeAchievements(empty).every((a) => a.tier === 0)).toBe(true);
-    expect(unlockedTiers(computeAchievements(empty))).toEqual({ unlocked: 0, total: 25 });
+    expect(unlockedTiers(computeAchievements(empty))).toEqual({ unlocked: 0, total: 28 });
   });
 
   it("moves through bronze, silver and gold", () => {

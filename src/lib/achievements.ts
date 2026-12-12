@@ -16,6 +16,8 @@ export type AchievementStats = {
   courts: number;
   followers: number;
   comments: number;
+  /** Invited friends who already checked in at a court. */
+  referrals: number;
 };
 
 export type Tier = 0 | 1 | 2 | 3;
@@ -82,6 +84,14 @@ const DEFINITIONS: Definition[] = [
     description: "Tenha {n} seguidores",
     targets: [5, 25, 100],
     value: (s) => s.followers,
+  },
+  {
+    id: "recruiter",
+    emoji: "🤝",
+    label: "Recrutador",
+    description: "Traga {n} amigos que joguem um racha",
+    targets: [1, 5, 20],
+    value: (s) => s.referrals,
   },
   {
     id: "talker",

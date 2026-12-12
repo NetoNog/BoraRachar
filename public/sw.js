@@ -1,4 +1,4 @@
-/* PickUp service worker — offline fallback + Web Push reminders. */
+/* Bora Rachar service worker — offline fallback + Web Push reminders. */
 const VERSION = "pickup-v1";
 const OFFLINE_URL = "/offline";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/badge-96.png"];
@@ -31,10 +31,10 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch {
-    payload = { title: "PickUp", body: event.data ? event.data.text() : "" };
+    payload = { title: "Bora Rachar", body: event.data ? event.data.text() : "" };
   }
 
-  const title = payload.title || "PickUp";
+  const title = payload.title || "Bora Rachar";
   const actions = [];
   if (payload.wazeUrl) actions.push({ action: "waze", title: "Abrir no Waze" });
   if (payload.mapsUrl) actions.push({ action: "maps", title: "Google Maps" });

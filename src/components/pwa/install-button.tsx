@@ -58,7 +58,7 @@ export function InstallButton() {
         setDeferred(null);
       }}
     >
-      <Download className="size-4" /> Instalar o PickUp no celular
+      <Download className="size-4" /> Instalar o Bora Rachar no celular
     </Button>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { Crosshair, Link2, MapPinned, Navigation, Repeat } from "lucide-react";
+import { Crosshair, Link2, Lock, MapPinned, Navigation, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { createEventAction, updateEventAction } from "@/app/actions/events";
 import type { EventRow } from "@/lib/database.types";
@@ -366,6 +366,25 @@ export function EventForm({
         <input type="hidden" name="latitude" value={coords?.latitude ?? ""} />
         <input type="hidden" name="longitude" value={coords?.longitude ?? ""} />
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-3xl border border-line bg-surface p-4 text-sm">
+        <input
+          type="checkbox"
+          name="visibility"
+          value="private"
+          defaultChecked={initial?.visibility === "private"}
+          className="mt-0.5 size-5 shrink-0 accent-[var(--brand)]"
+        />
+        <span>
+          <span className="flex items-center gap-1.5 font-semibold">
+            <Lock className="size-4 text-brand" /> Racha privado
+          </span>
+          <span className="mt-0.5 block text-xs text-muted">
+            Não aparece no feed nem no mapa da cidade. Só entra quem receber o link
+            {editing ? "." : ": depois de publicar, é só compartilhar com a turma."}
+          </span>
+        </span>
+      </label>
 
       {state && !state.ok ? (
         <p role="alert" className="rounded-2xl bg-red-500/10 p-3 text-sm font-medium text-red-500">

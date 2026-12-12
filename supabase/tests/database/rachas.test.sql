@@ -103,7 +103,7 @@ select is((select checkin_count from events where id = '10000000-0000-4000-8000-
 
 select throws_ok(
   $$ update event_checkins set status = 'going' where user_id = '00000000-0000-4000-8000-000000000003' $$,
-  'P0001', 'invalid_status_change', 'players cannot skip the waitlist');
+  '42501', null, 'players cannot change their check-in status directly (no waitlist skipping)');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000004","role":"authenticated"}', true);
 insert into event_checkins (event_id, user_id) values ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004');
@@ -134,7 +134,7 @@ select is((select status::text from event_checkins where user_id = '00000000-000
 -- ---------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 select lives_ok(
-  $$ update event_checkins set status = 'arrived' where user_id = '00000000-0000-4000-8000-000000000003' $$,
+  $$ select mark_arrival('10000000-0000-4000-8000-000000000001') $$,
   'a confirmed player can check in at the court around kick-off');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
@@ -152,7 +152,7 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 insert into event_checkins (event_id, user_id) values ('10000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003');
 select throws_ok(
-  $$ update event_checkins set status = 'arrived' where event_id = '10000000-0000-4000-8000-000000000002' and user_id = '00000000-0000-4000-8000-000000000003' $$,
+  $$ select mark_arrival('10000000-0000-4000-8000-000000000002') $$,
   'P0001', 'arrival_window_closed', 'check-in at the court is closed days before the game');
 
 -- ---------------------------------------------------------------------

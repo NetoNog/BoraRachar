@@ -43,7 +43,9 @@ export function levelProgress(xp: number): LevelProgress {
 
 /** How to earn XP (mirrors the database triggers). */
 export const XP_RULES = [
-  { points: 50, label: "Fazer o “Cheguei!” na quadra" },
+  { points: 100, label: "Amigo convidado que joga o primeiro racha" },
+  { points: 100, label: "Missões da semana (até +100 cada)" },
+  { points: 50, label: "Fazer o “Cheguei!” na quadra (com localização)" },
   { points: 25, label: "Jogar em semanas seguidas (bônus por semana)" },
   { points: 15, label: "Por jogador que chega no racha que você organizou" },
   { points: 10, label: "Confirmar presença num racha" },

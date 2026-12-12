@@ -1,4 +1,6 @@
-# PickUp 🏀🔥
+# Bora Rachar 🏀🔥
+
+> Chamou, fechou, jogou.
 
 PWA mobile-first para organizar, divulgar e reunir jogadores para **rachas de basquete de rua** por cidade.
 

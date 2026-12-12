@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, MapPin } from "lucide-react";
 import { requireUserId } from "@/services/auth.service";
-import { getPlayerProgress } from "@/services/progress.service";
+import { getPlayerProgress, getReliability } from "@/services/progress.service";
 import { getFollowCounts, getPlayer, isFollowing } from "@/services/follows.service";
 import { uuidSchema } from "@/lib/validation";
 import { POSITION_LABELS, SKILL_LABELS } from "@/lib/domain";
@@ -13,6 +13,7 @@ import { AchievementGrid } from "@/components/profile/achievement-grid";
 import { LevelCard } from "@/components/profile/level-card";
 import { FollowButton } from "@/components/players/follow-button";
 import { ReportMediaButton } from "@/components/moderation/report-media-button";
+import { ReliabilityCard } from "@/components/profile/reliability-card";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -33,10 +34,11 @@ export default async function PlayerPage({ params }: Props) {
   const player = await getPlayer(id.data);
   if (!player) notFound();
 
-  const [stats, counts, following] = await Promise.all([
+  const [stats, counts, following, reliability] = await Promise.all([
     getPlayerProgress(player.id),
     getFollowCounts(player.id),
     isFollowing(viewerId, player.id),
+    getReliability(player.id),
   ]);
   const attendance = stats.finished > 0 ? Math.round((stats.arrived / stats.finished) * 100) : null;
   const name = player.username ?? "Jogador";
@@ -94,6 +96,7 @@ export default async function PlayerPage({ params }: Props) {
         </div>
       </section>
 
+      <ReliabilityCard reliability={reliability} className="mt-4" />
       <div className="mt-4">
         <LevelCard xp={player.xp} currentStreak={stats.currentStreak} />
       </div>

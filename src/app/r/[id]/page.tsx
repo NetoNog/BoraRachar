@@ -23,8 +23,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: event.title,
     description,
-    openGraph: { title: `🏀 ${event.title}`, description, type: "website", locale: "pt_BR", siteName: "PickUp" },
+    openGraph: { title: `🏀 ${event.title}`, description, type: "website", locale: "pt_BR", siteName: "Bora Rachar" },
     twitter: { card: "summary_large_image", title: `🏀 ${event.title}`, description },
+    // Private games keep the WhatsApp preview for link holders but stay out of search engines.
+    ...(event.visibility === "private" ? { robots: { index: false, follow: false } } : {}),
   };
 }
 
@@ -79,7 +81,7 @@ export default async function PublicEventPage({ params }: Props) {
             Entrar e confirmar presença
           </Link>
         )}
-        <p className="text-center text-xs text-muted">PickUp · rachas de basquete da sua cidade 🏀</p>
+        <p className="text-center text-xs text-muted">Bora Rachar · Chamou, fechou, jogou. 🏀</p>
       </article>
     </main>
   );

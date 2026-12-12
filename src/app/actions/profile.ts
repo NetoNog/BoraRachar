@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { profileSchema } from "@/lib/validation";
@@ -8,6 +9,22 @@ import { getCurrentProfile, requireUserId } from "@/services/auth.service";
 import { markTourCompleted, saveProfile, setNewEventAlerts } from "@/services/profile.service";
 import { publicEnv } from "@/lib/env";
 import { AVATAR_BUCKET, isOwnStorageUrl } from "@/lib/storage";
+import { INVITE_CODE_PATTERN, INVITE_COOKIE } from "@/lib/invite";
+import { claimReferral } from "@/services/growth.service";
+
+/** New players who came through an invite link: credit the friend (best effort). */
+async function claimPendingInvite(): Promise<void> {
+  const store = await cookies();
+  const code = store.get(INVITE_COOKIE)?.value;
+  if (!code) return;
+  store.delete(INVITE_COOKIE);
+  if (!INVITE_CODE_PATTERN.test(code)) return;
+  try {
+    await claimReferral(code);
+  } catch (error) {
+    console.error("[claimPendingInvite]", error);
+  }
+}
 
 function isOwnAvatarUrl(url: string, userId: string): boolean {
   return isOwnStorageUrl(url, AVATAR_BUCKET, userId, publicEnv.supabaseUrl());
@@ -40,6 +57,7 @@ export async function saveProfileAction(
       return { ok: false, error: "Foto de perfil inválida." };
     }
     await saveProfile(userId, parsed.data);
+    if (isFirstSetup) await claimPendingInvite();
   } catch (error) {
     return fromUnknownError(error);
   }

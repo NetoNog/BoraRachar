@@ -19,7 +19,7 @@ export function NewEventAlertsToggle({ initialEnabled, city }: { initialEnabled:
       if (next) {
         const support = detectPushSupport();
         if (support === "ios-needs-install") {
-          return void toast.info("No iPhone, adicione o PickUp à Tela de Início para receber avisos.");
+          return void toast.info("No iPhone, adicione o Bora Rachar à Tela de Início para receber avisos.");
         }
         if (support !== "supported") {
           return void toast.error(support === "denied" ? "Notificações bloqueadas no navegador." : "Seu navegador não suporta notificações.");

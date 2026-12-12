@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { eventSchema, eventUpdateSchema, mediaReportSchema, profileSchema, pushSubscriptionSchema, reminderLeadSchema } from "@/lib/validation";
+import {
+  emailSchema,
+  eventSchema,
+  eventUpdateSchema,
+  mediaReportSchema,
+  newPasswordSchema,
+  passwordResetRequestSchema,
+  profileSchema,
+  pushSubscriptionSchema,
+  reminderLeadSchema,
+} from "@/lib/validation";
 
 const inOneHour = () => new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
@@ -57,6 +67,16 @@ describe("eventSchema", () => {
   it("rejects unknown states and formats", () => {
     expect(eventSchema.safeParse({ ...validEvent(), state: "XX" }).success).toBe(false);
     expect(eventSchema.safeParse({ ...validEvent(), game_format: "1x1" }).success).toBe(false);
+  });
+
+  it("is public unless the private checkbox is sent", () => {
+    expect(eventSchema.parse(validEvent()).visibility).toBe("public");
+    expect(eventSchema.parse({ ...validEvent(), visibility: "private" }).visibility).toBe("private");
+    expect(eventSchema.parse({ ...validEvent(), visibility: "anything" }).visibility).toBe("public");
+  });
+
+  it("keeps a private game private when it is edited with the box still checked", () => {
+    expect(eventUpdateSchema.parse({ ...validEvent(), visibility: "private" }).visibility).toBe("private");
   });
 });
 
@@ -126,5 +146,39 @@ describe("weekly series / editing", () => {
 
   it("still enforces the event rules when editing", () => {
     expect(eventUpdateSchema.safeParse({ ...validEvent(), starts_at: "2020-01-01T10:00:00.000Z" }).success).toBe(false);
+  });
+});
+
+describe("passwordResetRequestSchema", () => {
+  it("normalizes the e-mail", () => {
+    expect(passwordResetRequestSchema.parse({ email: "  Voce@Email.com " }).email).toBe("voce@email.com");
+  });
+
+  it("rejects an invalid e-mail", () => {
+    expect(passwordResetRequestSchema.safeParse({ email: "nao-e-email" }).success).toBe(false);
+  });
+});
+
+describe("newPasswordSchema", () => {
+  it("accepts matching passwords within bounds", () => {
+    expect(newPasswordSchema.safeParse({ password: "segredo123", confirm: "segredo123" }).success).toBe(true);
+  });
+
+  it("flags the confirmation when passwords differ", () => {
+    const result = newPasswordSchema.safeParse({ password: "segredo123", confirm: "segredo124" });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["confirm"]);
+  });
+
+  it("rejects passwords shorter than 8 or longer than 72 characters", () => {
+    expect(newPasswordSchema.safeParse({ password: "curta", confirm: "curta" }).success).toBe(false);
+    const long = "a".repeat(73);
+    expect(newPasswordSchema.safeParse({ password: long, confirm: long }).success).toBe(false);
+  });
+});
+
+describe("emailSchema", () => {
+  it("accepts an e-mail with the trailing space mobile keyboards add", () => {
+    expect(emailSchema.parse("Joao@Email.com ")).toBe("joao@email.com");
   });
 });

@@ -21,7 +21,7 @@ function currentPosition(): Promise<GeolocationPosition | null> {
     navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
       enableHighAccuracy: true,
       timeout: 8000,
-      maximumAge: 60_000,
+      maximumAge: 0,
     }),
   );
 }
@@ -33,6 +33,7 @@ export function CheckinBar({
   initialWaitlistPosition,
   maxPlayers,
   isCreator,
+  started: startedOnServer,
   closedLabel,
   startsAt,
   endsAt,
@@ -43,6 +44,8 @@ export function CheckinBar({
   initialWaitlistPosition: number | null;
   maxPlayers: number | null;
   isCreator: boolean;
+  /** Kick-off already passed when the page rendered: confirmed players can no longer leave. */
+  started: boolean;
   /** Set when the game can no longer be joined ("Racha encerrado" / "Racha cancelado"). */
   closedLabel: string | null;
   startsAt: string;
@@ -57,6 +60,8 @@ export function CheckinBar({
   const now = useNowMinute();
 
   const full = maxPlayers !== null && checkinCount >= maxPlayers;
+  // The database refuses leaving after kick-off; hide "Sair" from then on.
+  const started = startedOnServer || (now > 0 && now >= new Date(startsAt).getTime());
   const arrivalOpen =
     now > 0 && now >= new Date(startsAt).getTime() - ARRIVAL_OPENS_BEFORE_MS && now <= new Date(endsAt).getTime();
 
@@ -92,21 +97,27 @@ export function CheckinBar({
 
   function arrive() {
     startTransition(async () => {
+      let position: { latitude: number; longitude: number; accuracy: number | null } | null = null;
       if (court) {
         const pos = await currentPosition();
-        if (pos) {
-          const km = distanceKm(court, { latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-          if (km > ARRIVAL_RADIUS_KM) {
-            toast.error(`Você está a ${formatDistance(km)} da quadra. Faça o check-in quando chegar.`);
-            return;
-          }
+        if (!pos) return void toast.error("Ative a localização para fazer o check-in na quadra.");
+        position = { latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy };
+        // Quick feedback only: the server makes the real check.
+        const km = distanceKm(court, position);
+        if (km > ARRIVAL_RADIUS_KM) {
+          toast.error(`Você está a ${formatDistance(km)} da quadra. Faça o check-in quando chegar.`);
+          return;
         }
       }
-      const result = await markArrivedAction(eventId);
+      const result = await markArrivedAction(eventId, position);
       if (!result.ok) return void toast.error(result.error);
       apply(result.data);
       navigator.vibrate?.([20, 40, 20]);
-      toast.success("Check-in feito! +50 XP 💪");
+      toast.success(
+        result.data.verified
+          ? "Check-in feito! +50 XP 💪"
+          : "Check-in feito! Esse racha não tem localização da quadra, então não vale XP.",
+      );
     });
   }
 
@@ -136,7 +147,7 @@ export function CheckinBar({
             <Button size="lg" className="flex-1" onClick={arrive} loading={pending} data-tour="checkin">
               <MapPinCheck className="size-5" /> Cheguei!
             </Button>
-            {!isCreator ? (
+            {!isCreator && !started ? (
               <Button size="lg" variant="ghost" onClick={leave} disabled={pending} className="px-3 text-sm">
                 Sair
               </Button>

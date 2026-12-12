@@ -15,6 +15,8 @@ export type PlayerPreview = {
   skill_level: SkillLevel | null;
   xp: number;
   status: CheckinStatus;
+  /** "Cheguei!" confirmed by GPS at the court. */
+  verified: boolean;
 };
 
 export type FeedEvent = EventRow & {
@@ -28,6 +30,11 @@ export type FeedEvent = EventRow & {
 
 export type EventDetail = FeedEvent & {
   waitlist: PlayerPreview[];
+  /**
+   * Organizer marks by player id (true = "veio", false = "furou"). RLS returns every
+   * mark to the organizer and only the viewer's own mark to a player.
+   */
+  attendance: Record<string, boolean>;
   viewerStatus: CheckinStatus | null;
   /** 1-based position when the viewer is on the waitlist. */
   viewerWaitlistPosition: number | null;
@@ -37,7 +44,7 @@ export type EventDetail = FeedEvent & {
 const FEED_SELECT = `
   *,
   creator:profiles!events_creator_id_fkey(username, avatar_url),
-  event_checkins(user_id, status, created_at, profiles(username, avatar_url, position, skill_level, xp))
+  event_checkins(user_id, status, verified_arrival, created_at, profiles(username, avatar_url, position, skill_level, xp))
 ` as const;
 
 type RawEvent = EventRow & {
@@ -45,6 +52,7 @@ type RawEvent = EventRow & {
   event_checkins: {
     user_id: string;
     status: CheckinStatus;
+    verified_arrival: boolean;
     created_at: string;
     profiles: {
       username: string | null;
@@ -67,6 +75,7 @@ function toPreviews(raw: RawEvent["event_checkins"]): PlayerPreview[] {
       skill_level: c.profiles?.skill_level ?? null,
       xp: c.profiles?.xp ?? 0,
       status: c.status,
+      verified: c.verified_arrival,
     }));
 }
 
@@ -92,7 +101,7 @@ export type FeedFilters = {
 };
 
 /**
- * Active games in the city (running now or starting within FEED_WINDOW_DAYS),
+ * Active public games in the city (running now or starting within FEED_WINDOW_DAYS),
  * ranked by "hot" score (hype cooled by time to kick-off) or by distance.
  * One query + one query for viewer hypes (no N+1).
  */
@@ -106,6 +115,8 @@ export async function listCityFeed(viewerId: string, filters: FeedFilters): Prom
     .select(FEED_SELECT)
     .eq("state", filters.state)
     .eq("city", filters.city)
+    // Private games are reached by link only, even for players already on them.
+    .eq("visibility", "public")
     .is("cancelled_at", null)
     .gt("ends_at", now.toISOString())
     .lte("starts_at", horizon.toISOString())
@@ -146,12 +157,34 @@ export async function listCityFeed(viewerId: string, filters: FeedFilters): Prom
   return rankByHotness(events, now);
 }
 
-/** Cached per request: page and generateMetadata share one fetch. */
+async function readEvent(eventId: string): Promise<RawEvent | null> {
+  const supabase = await getSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("events")
+    .select(FEED_SELECT)
+    .eq("id", eventId)
+    .overrideTypes<RawEvent[], { merge: false }>();
+  if (error) throw toDomainError(error, "getEventDetail");
+  return data[0] ?? null;
+}
+
+/**
+ * Cached per request: page and generateMetadata share one fetch. Opening the link of a
+ * private game grants access to it (the link is the key), then the game is read again.
+ */
 export const getEventDetail = cache(async (viewerId: string, eventId: string): Promise<EventDetail | null> => {
   const supabase = await getSupabaseServerClient();
 
-  const [eventResult, hypeResult, reminderResult] = await Promise.all([
-    supabase.from("events").select(FEED_SELECT).eq("id", eventId).overrideTypes<RawEvent[], { merge: false }>(),
+  let raw = await readEvent(eventId);
+  if (!raw) {
+    const { data: exists, error } = await supabase.rpc("grant_event_access", { p_event: eventId });
+    if (error) throw toDomainError(error, "getEventDetail.access");
+    if (!exists) return null;
+    raw = await readEvent(eventId);
+    if (!raw) return null;
+  }
+
+  const [hypeResult, reminderResult, attendanceResult] = await Promise.all([
     supabase.from("event_hypes").select("event_id").eq("event_id", eventId).eq("user_id", viewerId).maybeSingle(),
     supabase
       .from("event_reminders")
@@ -159,11 +192,9 @@ export const getEventDetail = cache(async (viewerId: string, eventId: string): P
       .eq("event_id", eventId)
       .eq("user_id", viewerId)
       .maybeSingle(),
+    supabase.from("event_attendance").select("user_id, present").eq("event_id", eventId),
   ]);
-
-  if (eventResult.error) throw toDomainError(eventResult.error, "getEventDetail");
-  const raw = eventResult.data[0];
-  if (!raw) return null;
+  if (attendanceResult.error) throw toDomainError(attendanceResult.error, "getEventDetail.attendance");
 
   const everyone = toPreviews(raw.event_checkins);
   const waitlist = everyone.filter((p) => p.status === "waitlisted");
@@ -173,6 +204,7 @@ export const getEventDetail = cache(async (viewerId: string, eventId: string): P
   return {
     ...normalize(raw, Boolean(hypeResult.data)),
     waitlist,
+    attendance: Object.fromEntries(attendanceResult.data.map((a) => [a.user_id, a.present])),
     viewerStatus: viewer?.status ?? null,
     viewerWaitlistPosition: position >= 0 ? position + 1 : null,
     viewerReminderLead: reminderResult.data?.lead_minutes ?? null,
@@ -243,6 +275,7 @@ export async function createEvent(creatorId: string, input: EventInput): Promise
     max_players: input.max_players,
     banner_url: input.banner_url,
     skill_level: input.skill_level,
+    visibility: input.visibility,
   }));
 
   const { data, error } = await supabase.from("events").insert(rows).select("id, starts_at");
@@ -291,6 +324,7 @@ export async function updateEvent(userId: string, eventId: string, input: EventU
       max_players: input.max_players,
       banner_url: input.banner_url,
       skill_level: input.skill_level,
+      visibility: input.visibility,
     })
     .eq("id", eventId)
     .eq("creator_id", userId);
@@ -370,17 +404,35 @@ export async function setCheckin(userId: string, eventId: string, join: boolean)
   return readCheckinState(userId, eventId);
 }
 
-/** "Cheguei na quadra": only from 30 min before kick-off until the end (enforced in the DB). */
-export async function markArrived(userId: string, eventId: string): Promise<CheckinResult> {
+export type DevicePosition = { latitude: number; longitude: number; accuracy: number | null };
+
+/**
+ * "Cheguei na quadra": from 30 min before kick-off until the end. The database
+ * checks the GPS position against the court (500 m); only verified arrivals earn XP.
+ */
+export async function markArrived(
+  userId: string,
+  eventId: string,
+  position: DevicePosition | null,
+): Promise<CheckinResult & { verified: boolean }> {
   const supabase = await getSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("event_checkins")
-    .update({ status: "arrived" })
-    .eq("event_id", eventId)
-    .eq("user_id", userId)
-    .eq("status", "going")
-    .select("status");
+  const { data: verified, error } = await supabase.rpc("mark_arrival", {
+    p_event: eventId,
+    p_latitude: position?.latitude ?? null,
+    p_longitude: position?.longitude ?? null,
+    p_accuracy: position?.accuracy ?? null,
+  });
   if (error) throw toDomainError(error, "markArrived");
-  if (data.length === 0) throw new DomainError("invalid_input", "Confirme presença no racha antes de fazer o check-in.");
-  return readCheckinState(userId, eventId);
+  return { ...(await readCheckinState(userId, eventId)), verified };
+}
+
+/**
+ * Organizer marks a confirmed player as present ("veio"), absent ("furou") or clears the
+ * mark (null). The database enforces the window (kick-off to 48 h after the end), blocks
+ * no-shows for GPS-verified arrivals and takes the join XP back from a no-show.
+ */
+export async function markAttendance(eventId: string, playerId: string, present: boolean | null): Promise<void> {
+  const supabase = await getSupabaseServerClient();
+  const { error } = await supabase.rpc("mark_attendance", { p_event: eventId, p_user: playerId, p_present: present });
+  if (error) throw toDomainError(error, "markAttendance");
 }
