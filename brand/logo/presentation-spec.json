@@ -1,0 +1,46 @@
+{
+  "brand": "PickUp",
+  "tagline": "Rachas de basquete",
+  "brief": "App para encontrar, criar e dar hype nos rachas de basquete da cidade. Identidade de quadra de bairro: o nome pichado em throw-up, direto e de rua.",
+  "adjectives": [
+    "de rua",
+    "direto",
+    "descolado",
+    "brasileiro"
+  ],
+  "criteria": "Reconhecível em 16 px, funciona em fundo claro e escuro (navy #0b1120), tem versão de uma cor e vira ícone de app.",
+  "mockups": [
+    "app-icon",
+    "tshirt",
+    "sticker",
+    "social",
+    "favicon-tab",
+    "website"
+  ],
+  "nav": [
+    "Rachas",
+    "Mapa",
+    "Ranking"
+  ],
+  "brand_color": "#f97316",
+  "tile_color": "#0b1120",
+  "greyscale": false,
+  "final": true,
+  "designer": "PickUp",
+  "concepts": [
+    {
+      "name": "PickUp de Rua",
+      "symbol": "pickup-app-icon.svg",
+      "lockup": "pickup-wordmark.svg",
+      "avatar": "pickup-app-icon.svg",
+      "lockup_on_dark": "pickup-wordmark-dark.svg",
+      "idea": "O nome pichado em throw-up, com o Up escorrendo tinta: a quadra de bairro em uma palavra.",
+      "rationale": [
+        "Só o nome: direto e fácil de lembrar, sem personagem para explicar",
+        "Throw-up (letra branca, contorno grosso, bloco 3D) é a linguagem do grafite de rua",
+        "O mesmo nome aparece em todo lugar, do header ao ícone do app"
+      ]
+    }
+  ],
+  "recommendation": "Usar o nome como logo em todos os pontos de contato, inclusive ícone do app e favicon."
+}
