@@ -12,7 +12,7 @@ function isAuthorized(request: NextRequest): boolean {
   return provided.length === expected.length && timingSafeEqual(provided, expected);
 }
 
-/** Called every 5 minutes by Vercel Cron (or pg_cron + pg_net). */
+/** Called every 5 minutes by pg_cron + pg_net (migration 20261214000000_reminders_pg_cron). */
 export async function GET(request: NextRequest) {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
