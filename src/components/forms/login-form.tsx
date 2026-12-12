@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { MailCheck } from "lucide-react";
 import { signInWithGoogle, signInWithPassword, signUpWithPassword } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,19 @@ function GoogleIcon() {
   );
 }
 
-export function LoginForm({ next, initialError }: { next: string; initialError?: string }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+type Mode = "signin" | "signup";
+
+export function LoginForm({
+  next,
+  initialError,
+  initialMode = "signin",
+}: {
+  next: string;
+  initialError?: string;
+  /** Invited people are almost always new, so the invite link opens on "Criar conta". */
+  initialMode?: Mode;
+}) {
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [signInState, signInAction, signingIn] = useActionState(signInWithPassword, null);
   const [signUpState, signUpAction, signingUp] = useActionState(signUpWithPassword, null);
   const state = mode === "signin" ? signInState : signUpState;
@@ -40,7 +52,18 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <form action={signInWithGoogle}>
+        <input type="hidden" name="next" value={next} />
+        <Button type="submit" variant="secondary" size="lg" className="w-full">
+          <GoogleIcon /> Continuar com Google
+        </Button>
+      </form>
+
+      <div className="flex items-center gap-3 text-xs text-muted">
+        <span className="h-px flex-1 bg-line" /> ou entre com e-mail <span className="h-px flex-1 bg-line" />
+      </div>
+
       <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1" role="tablist">
         {(["signin", "signup"] as const).map((m) => (
           <button
@@ -59,7 +82,7 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
         ))}
       </div>
 
-      <form action={mode === "signin" ? signInAction : signUpAction} className="space-y-4" noValidate>
+      <form action={mode === "signin" ? signInAction : signUpAction} className="space-y-3" noValidate>
         <input type="hidden" name="next" value={next} />
         <Field label="E-mail" htmlFor="email" error={errors?.email}>
           <Input id="email" name="email" type="email" autoComplete="email" placeholder="voce@email.com" aria-invalid={Boolean(errors?.email)} required />
@@ -75,6 +98,13 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
             required
           />
         </Field>
+        {mode === "signin" ? (
+          <div className="-mt-1 text-right">
+            <Link href="/login/esqueci" className="text-sm font-semibold text-brand hover:underline">
+              Esqueci minha senha
+            </Link>
+          </div>
+        ) : null}
         {(state && !state.ok) || initialError ? (
           <p role="alert" className="rounded-2xl bg-red-500/10 p-3 text-sm font-medium text-red-500">
             {state && !state.ok ? state.error : initialError}
@@ -82,17 +112,6 @@ export function LoginForm({ next, initialError }: { next: string; initialError?:
         ) : null}
         <Button type="submit" size="lg" className="w-full" loading={signingIn || signingUp}>
           {mode === "signin" ? "Entrar" : "Criar minha conta"}
-        </Button>
-      </form>
-
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="h-px flex-1 bg-line" /> ou <span className="h-px flex-1 bg-line" />
-      </div>
-
-      <form action={signInWithGoogle}>
-        <input type="hidden" name="next" value={next} />
-        <Button type="submit" variant="secondary" size="lg" className="w-full">
-          <GoogleIcon /> Continuar com Google
         </Button>
       </form>
     </div>
